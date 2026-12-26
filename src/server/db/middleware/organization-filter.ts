@@ -19,14 +19,23 @@ import { AsyncLocalStorage } from "async_hooks";
 /**
  * Marker stored instead of an organization ID while inside runAsSystem().
  */
-const SYSTEM = Symbol("system-context");
+const SYSTEM = Symbol.for("grc.organization-context.system");
 
 /**
  * AsyncLocalStorage for organization context
  * Allows organization_id to be available throughout async call chain
  * without explicitly passing it through every function
+ *
+ * Kept on globalThis because Next.js can load this module more than once in a
+ * process (route bundles, instrumentation, dev reloads) while the Prisma client
+ * is shared. With one storage per copy, the client would look for the context in
+ * a different storage than the one the request set it in.
  */
-const organizationContext = new AsyncLocalStorage<string | typeof SYSTEM>();
+const globalForContext = globalThis as unknown as {
+  organizationContext?: AsyncLocalStorage<string | typeof SYSTEM>;
+};
+const organizationContext = (globalForContext.organizationContext ??=
+  new AsyncLocalStorage<string | typeof SYSTEM>());
 
 /**
  * Run a function in a context, making sure any query it returns also runs there.

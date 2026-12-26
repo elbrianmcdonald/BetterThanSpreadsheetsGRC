@@ -117,3 +117,25 @@ describe("Organization Context Management", () => {
  * while integration tests verify the full middleware behavior with real
  * database operations.
  */
+
+describe("Module loaded more than once", () => {
+  // Next.js can load the module once per bundle while sharing the Prisma client.
+  it("shares the organization context between copies", () => {
+    type Filter = typeof import("@/server/db/middleware/organization-filter");
+    const load = () => {
+      let copy!: Filter;
+      jest.isolateModules(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        copy = require("@/server/db/middleware/organization-filter") as Filter;
+      });
+      return copy;
+    };
+    const first = load();
+    const second = load();
+
+    expect(first.runWithOrganizationContext).not.toBe(second.runWithOrganizationContext);
+    first.runWithOrganizationContext("org-a", () => {
+      expect(second.getOrganizationContext()).toBe("org-a");
+    });
+  });
+});
