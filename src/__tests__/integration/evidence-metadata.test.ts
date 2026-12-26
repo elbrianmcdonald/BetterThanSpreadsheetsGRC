@@ -13,7 +13,7 @@
  * @see Story 3.5: Evidence Metadata Tracking and Version History
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole } from "@prisma/client";
@@ -358,7 +358,7 @@ describe("Evidence Metadata Tracking", () => {
       await caller.evidence.delete({ id: evidence!.id });
 
       // Verify evidence is soft-deleted
-      const deletedEvidence = await db.evidence.findUnique({
+      const deletedEvidence = await rawPrisma.evidence.findUnique({
         where: { id: evidence!.id },
       });
       expect(deletedEvidence!.deletedAt).not.toBeNull();
@@ -399,7 +399,7 @@ describe("Evidence Metadata Tracking", () => {
       });
 
       // Verify description updated
-      const updated = await db.evidence.findUnique({
+      const updated = await rawPrisma.evidence.findUnique({
         where: { id: evidence!.id },
       });
       expect(updated!.description).toBe("Updated description");
@@ -489,7 +489,7 @@ describe("Evidence Metadata Tracking", () => {
       await caller.evidence.delete({ id: evidence!.id });
 
       // Verify soft-deleted
-      let deletedEvidence = await db.evidence.findUnique({
+      let deletedEvidence = await rawPrisma.evidence.findUnique({
         where: { id: evidence!.id },
       });
       expect(deletedEvidence!.deletedAt).not.toBeNull();
@@ -498,7 +498,7 @@ describe("Evidence Metadata Tracking", () => {
       await caller.evidence.restore({ id: evidence!.id });
 
       // Verify restored
-      const restoredEvidence = await db.evidence.findUnique({
+      const restoredEvidence = await rawPrisma.evidence.findUnique({
         where: { id: evidence!.id },
       });
       expect(restoredEvidence!.deletedAt).toBeNull();

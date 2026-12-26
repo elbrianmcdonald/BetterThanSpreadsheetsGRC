@@ -12,7 +12,7 @@
  * @see Story 4.11: Risk Comments and Collaboration
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole, Severity, CommentType } from "@prisma/client";
@@ -303,7 +303,7 @@ describe("Story 4.11: Risk Comments and Collaboration", () => {
       // Give the async audit log time to complete
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Risk",
           entityId: testRisk.id,
@@ -493,7 +493,7 @@ describe("Story 4.11: Risk Comments and Collaboration", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Risk",
           entityId: testRisk.id,
@@ -524,7 +524,7 @@ describe("Story 4.11: Risk Comments and Collaboration", () => {
       expect(result.success).toBe(true);
 
       // Verify soft delete - deletedAt should be set
-      const deletedComment = await db.riskComment.findUnique({
+      const deletedComment = await rawPrisma.riskComment.findUnique({
         where: { id: commentToDelete.id },
       });
 

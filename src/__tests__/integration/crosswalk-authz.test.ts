@@ -4,7 +4,7 @@
  * role-split / cross-tenant coverage gap).
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole, StandardMappingType, FrameworkMappingType, MappingStatus } from "@prisma/client";
@@ -122,7 +122,7 @@ describe("crosswalk authorization + isolation - Epic 26 review", () => {
   it("bulk CONFIRM actually promotes SUGGESTED → CONFIRMED with reviewer", async () => {
     const res = await createCaller(admin1).crosswalk.bulkReviewSuggestions({ ids: [suggestionId], action: "CONFIRM" });
     expect(res.updated).toBe(1);
-    const row = await db.orgControlFrameworkMapping.findUnique({ where: { id: suggestionId }, select: { status: true, reviewedById: true } });
+    const row = await rawPrisma.orgControlFrameworkMapping.findUnique({ where: { id: suggestionId }, select: { status: true, reviewedById: true } });
     expect(row?.status).toBe(MappingStatus.CONFIRMED);
     expect(row?.reviewedById).toBe(admin1.id);
   });
@@ -135,7 +135,7 @@ describe("crosswalk authorization + isolation - Epic 26 review", () => {
     // Single confirm/reject reports NOT_FOUND, never mutating the foreign row.
     await expect(caller.crosswalk.confirmSuggestion({ id: org2SuggestionId })).rejects.toThrow(/not found/i);
 
-    const foreign = await db.orgControlFrameworkMapping.findUnique({ where: { id: org2SuggestionId }, select: { status: true } });
+    const foreign = await rawPrisma.orgControlFrameworkMapping.findUnique({ where: { id: org2SuggestionId }, select: { status: true } });
     expect(foreign?.status).toBe(MappingStatus.SUGGESTED); // untouched
   });
 });

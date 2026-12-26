@@ -13,7 +13,7 @@
  */
 
 import * as XLSX from "xlsx";
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole } from "@prisma/client";
@@ -196,14 +196,14 @@ describe("Framework Import Parse - Story 24.1", () => {
 
     it("should create no Framework rows regardless of input (read-only mutation)", async () => {
       const caller = createCaller(adminUser);
-      const before = await db.framework.count({ where: { organizationId: testOrg.id } });
+      const before = await rawPrisma.framework.count({ where: { organizationId: testOrg.id } });
 
       await caller.framework.parseImportFile({
         fileContent: csvToBase64("Control ID,Title\nAC-01,Policy"),
         fileName: "framework.csv",
       });
 
-      const after = await db.framework.count({ where: { organizationId: testOrg.id } });
+      const after = await rawPrisma.framework.count({ where: { organizationId: testOrg.id } });
       expect(after).toBe(before);
     });
   });

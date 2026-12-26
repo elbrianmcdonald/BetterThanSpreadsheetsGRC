@@ -5,7 +5,7 @@
  *      FINDING_RISK_LINKED, rejects terminal findings and cross-org risks.
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole, Severity, FindingSource, AuditAction } from "@prisma/client";
@@ -132,7 +132,7 @@ describe("Story 21.2: finding.linkRisks", () => {
     expect(links.map((l) => l.riskId).sort()).toEqual([riskA, riskB].sort());
 
     await new Promise((r) => setTimeout(r, 300));
-    const audit = await db.auditLog.findFirst({
+    const audit = await rawPrisma.auditLog.findFirst({
       where: {
         entityType: "Finding",
         entityId: findingId,
@@ -188,7 +188,7 @@ describe("Story 21.3: bidirectional link management", () => {
     expect(links).toHaveLength(0);
 
     await new Promise((r) => setTimeout(r, 300));
-    const audit = await db.auditLog.findFirst({
+    const audit = await rawPrisma.auditLog.findFirst({
       where: {
         entityType: "Finding",
         entityId: findingId,

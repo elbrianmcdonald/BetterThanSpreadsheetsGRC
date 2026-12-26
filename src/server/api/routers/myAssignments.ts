@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
+import { createTRPCRouter, organizationProcedure } from "@/server/api/trpc";
 
 // Assignment type enum for categorization
 const AssignmentType = z.enum([
@@ -61,7 +61,7 @@ export const myAssignmentsRouter = createTRPCRouter({
   /**
    * Get all assignments for the current user across all domains
    */
-  getAll: protectedProcedure
+  getAll: organizationProcedure
     .input(
       z.object({
         types: z.array(AssignmentType).optional(), // Filter by type(s)
@@ -322,7 +322,7 @@ export const myAssignmentsRouter = createTRPCRouter({
   /**
    * Get summary counts for dashboard widgets
    */
-  getSummary: protectedProcedure.query(async ({ ctx }) => {
+  getSummary: organizationProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
     const userEmail = ctx.session.user.email;
     const organizationId = ctx.session.user.organizationId;

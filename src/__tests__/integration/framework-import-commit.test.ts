@@ -13,7 +13,7 @@
  * @see docs/sprint-artifacts/24-3-validated-import-commit.md
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole } from "@prisma/client";
@@ -135,11 +135,11 @@ describe("Framework Import Commit - Story 24.3", () => {
       if (!result.success) return;
       expect(result.controlsImported).toBe(3);
 
-      const framework = await db.framework.findUnique({ where: { id: result.frameworkId } });
+      const framework = await rawPrisma.framework.findUnique({ where: { id: result.frameworkId } });
       expect(framework?.code).toBe("HAPPY-FW");
       expect(framework?.isActive).toBe(false);
 
-      const controls = await db.control.findMany({
+      const controls = await rawPrisma.control.findMany({
         where: { frameworkId: result.frameworkId },
       });
       expect(controls).toHaveLength(3);
@@ -153,7 +153,7 @@ describe("Framework Import Commit - Story 24.3", () => {
 
       // AC4: audit log (fire-and-forget — wait before querying)
       await new Promise((r) => setTimeout(r, 300));
-      const log = await db.auditLog.findFirst({
+      const log = await rawPrisma.auditLog.findFirst({
         where: {
           organizationId: testOrg.id,
           entityId: result.frameworkId,
@@ -186,7 +186,7 @@ describe("Framework Import Commit - Story 24.3", () => {
       // 2 controls + 2 synthesized family parents
       expect(result.controlsImported).toBe(4);
 
-      const controls = await db.control.findMany({
+      const controls = await rawPrisma.control.findMany({
         where: { frameworkId: result.frameworkId },
       });
       const acFamily = controls.find((c) => c.controlId === "Access Control");
@@ -199,7 +199,7 @@ describe("Framework Import Commit - Story 24.3", () => {
   describe("AC2: validation blocks with no partial write", () => {
     it("blocks a dangling parent reference and writes nothing (transactional)", async () => {
       const caller = createCaller(adminUser);
-      const before = await db.framework.count({ where: { organizationId: testOrg.id } });
+      const before = await rawPrisma.framework.count({ where: { organizationId: testOrg.id } });
       const csv = [HEADER, "AC-01,Policy,Desc,Access Control,NOPE"].join("\n");
 
       const result = await caller.framework.commitImport({
@@ -215,7 +215,7 @@ describe("Framework Import Commit - Story 24.3", () => {
       if (result.success) return;
       expect(result.rowErrors?.some((e) => /parent/i.test(e.message))).toBe(true);
 
-      const after = await db.framework.count({ where: { organizationId: testOrg.id } });
+      const after = await rawPrisma.framework.count({ where: { organizationId: testOrg.id } });
       expect(after).toBe(before); // no framework created
     });
 

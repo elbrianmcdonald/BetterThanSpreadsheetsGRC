@@ -22,7 +22,7 @@
  * @see Story 5.3: Automatic Compliance Updates
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole, Severity, RiskStatus } from "@prisma/client";
@@ -314,10 +314,8 @@ const createCaller = (user: typeof testUserGRCAnalyst) => {
 describe("Story 5.1: Compliance Dashboard", () => {
   describe("AC7-AC12: Coverage Calculation", () => {
     it("AC7: Coverage = 0% when no evidence mapped", async () => {
-      const result = await calculateFrameworkCoverage(
-        testFramework.id,
-        testOrg.id,
-        db
+      const result = await runWithOrganizationContext(testOrg.id, () =>
+        calculateFrameworkCoverage(testFramework.id, testOrg.id, db)
       );
 
       expect(result.coveragePercentage).toBe(0);
@@ -425,7 +423,9 @@ describe("Story 5.1: Compliance Dashboard", () => {
 
   describe("AC23-AC27: Trend Calculation", () => {
     it("AC27: New framework shows 'new' trend", async () => {
-      const trend = await getCoverageTrend(testFramework.id, testOrg.id, db);
+      const trend = await runWithOrganizationContext(testOrg.id, () =>
+        getCoverageTrend(testFramework.id, testOrg.id, db)
+      );
 
       expect(trend.direction).toBe("new");
       expect(trend.previousCoverage).toBeNull();
@@ -925,7 +925,7 @@ describe("Story 5.1: Compliance Dashboard", () => {
       expect(result.coverages.length).toBeGreaterThanOrEqual(1);
 
       // Verify cache was updated
-      const cached = await db.frameworkCoverage.findFirst({
+      const cached = await rawPrisma.frameworkCoverage.findFirst({
         where: {
           frameworkId: testFramework.id,
           organizationId: testOrg.id,

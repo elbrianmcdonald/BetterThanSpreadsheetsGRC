@@ -16,7 +16,7 @@
  * @see Story 3.6: Evidence-to-Risk Linkage
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole, RiskEvidenceLinkType } from "@prisma/client";
@@ -360,7 +360,7 @@ describe("Evidence-to-Risk Linkage", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Verify audit log was created
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           organizationId: testOrg.id,
           action: "LINK_EVIDENCE_TO_RISK",
@@ -459,7 +459,7 @@ describe("Evidence-to-Risk Linkage", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Verify audit log was created
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           organizationId: testOrg.id,
           action: "UNLINK_EVIDENCE_FROM_RISK",

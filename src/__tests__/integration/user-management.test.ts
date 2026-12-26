@@ -13,7 +13,7 @@
 
 import { type UserRole } from "@prisma/client";
 import { randomUUID } from "crypto";
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 
 // Test data setup
@@ -336,7 +336,7 @@ describe("User Management - Audit Logging (AC9)", () => {
     });
 
     // Check audit log
-    const auditLog = await db.auditLog.findFirst({
+    const auditLog = await rawPrisma.auditLog.findFirst({
       where: {
         action: "CREATE_USER",
         entityId: newUser.id,
@@ -358,7 +358,7 @@ describe("User Management - Audit Logging (AC9)", () => {
     });
 
     // Check audit log
-    const auditLog = await db.auditLog.findFirst({
+    const auditLog = await rawPrisma.auditLog.findFirst({
       where: {
         action: "UPDATE_USER",
         entityId: analystA.id,
@@ -384,7 +384,7 @@ describe("User Management - Audit Logging (AC9)", () => {
     await caller.user.deleteUser({ id: userToDelete.id });
 
     // Check audit log
-    const auditLog = await db.auditLog.findFirst({
+    const auditLog = await rawPrisma.auditLog.findFirst({
       where: {
         action: "DELETE_USER",
         entityId: userToDelete.id,
@@ -438,7 +438,7 @@ describe("User Management - Role Assignment (AC2, AC18)", () => {
     expect(updated.role).toBe("MANAGER");
 
     // Check audit log for role change
-    const auditLog = await db.auditLog.findFirst({
+    const auditLog = await rawPrisma.auditLog.findFirst({
       where: {
         action: "UPDATE_USER_ROLE",
         entityId: user.id,

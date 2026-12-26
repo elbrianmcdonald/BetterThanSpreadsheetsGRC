@@ -7,6 +7,8 @@
  */
 
 import { db } from "@/server/db";
+import { groupByOrganization } from "@/lib/group-by-organization";
+import { runAsSystem, runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
 import { FindingStatus, AuditAction } from "@prisma/client";
 import { PUBLISHED_FINDINGS_AND } from "@/server/services/findingVisibility";
 
@@ -38,7 +40,7 @@ export async function processFindingSlaBreaches(): Promise<SlaBreachResult> {
     // Find all open findings that are past due and not yet marked breached.
     // Unpublished assessment findings don't accrue register SLA breaches
     // (2026-07-06) — their clock starts when the assessment is approved.
-    const overdueFindings = await db.finding.findMany({
+    const overdueFindings = await runAsSystem(() => db.finding.findMany({
       where: {
         status: {
           in: [
@@ -62,7 +64,7 @@ export async function processFindingSlaBreaches(): Promise<SlaBreachResult> {
         assignee: { select: { email: true, name: true } },
         creator: { select: { email: true, name: true } },
       },
-    });
+    }));
 
     result.processedCount = overdueFindings.length;
 
@@ -71,43 +73,43 @@ export async function processFindingSlaBreaches(): Promise<SlaBreachResult> {
       return result;
     }
 
-    // Update all overdue findings to mark as breached
-    const updateResult = await db.finding.updateMany({
-      where: {
-        id: { in: overdueFindings.map((f) => f.id) },
-      },
-      data: { slaBreached: true },
-    });
+    // Process each organization in its own context, so one failing organization
+    // does not stop the others. The flag and its audit entry commit together.
+    const byOrganization = groupByOrganization(overdueFindings);
 
-    result.breachedCount = updateResult.count;
-
-    // Log breach events
-    for (const finding of overdueFindings) {
+    for (const [organizationId, findings] of byOrganization) {
       try {
-        await db.auditLog.create({
-          data: {
-            id: crypto.randomUUID(),
-            organizationId: finding.organizationId,
-            userId: "system",
-            action: AuditAction.FINDING_SLA_BREACHED,
-            entityType: "Finding",
-            entityId: finding.id,
-            changes: {
-              identifier: finding.identifier,
-              title: finding.title,
-              dueDate: finding.dueDate?.toISOString(),
-              breachedAt: now.toISOString(),
-            },
-          },
-        });
+        const count = await runWithOrganizationContext(organizationId, () =>
+          db.$transaction(async (tx) => {
+            const updated = await tx.finding.updateMany({
+              where: { id: { in: findings.map((f) => f.id) } },
+              data: { slaBreached: true },
+            });
+            await tx.auditLog.createMany({
+              data: findings.map((finding) => ({
+                id: crypto.randomUUID(),
+                organizationId,
+                userId: null, // system action
+                action: AuditAction.FINDING_SLA_BREACHED,
+                entityType: "Finding",
+                entityId: finding.id,
+                changes: {
+                  identifier: finding.identifier,
+                  title: finding.title,
+                  dueDate: finding.dueDate?.toISOString(),
+                  breachedAt: now.toISOString(),
+                },
+              })),
+            });
+            return updated.count;
+          })
+        );
+        result.breachedCount += count;
 
         // TODO: Story 14.8 AC4 - Send notification to assignee and creator
         // This can be implemented by adding to the email queue
-        // if (finding.assignee?.email) {
-        //   await queueEmail({ ... });
-        // }
-      } catch (logError) {
-        const errorMsg = `Failed to log breach for ${finding.identifier}: ${logError instanceof Error ? logError.message : "Unknown error"}`;
+      } catch (orgError) {
+        const errorMsg = `Failed to mark breaches for organization ${organizationId}: ${orgError instanceof Error ? orgError.message : "Unknown error"}`;
         console.error(`[SLA Breach] ${errorMsg}`);
         result.errors.push(errorMsg);
       }
@@ -133,7 +135,7 @@ export async function getSlaBreachStats() {
   const now = new Date();
   const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
 
-  const [breached, atRisk, onTrack] = await Promise.all([
+  const [breached, atRisk, onTrack] = await runAsSystem(() => Promise.all([
     // Breached: past due or marked breached
     db.finding.count({
       where: {
@@ -166,7 +168,7 @@ export async function getSlaBreachStats() {
         ...PUBLISHED_FINDINGS_AND,
       },
     }),
-  ]);
+  ]));
 
   return { breached, atRisk, onTrack };
 }

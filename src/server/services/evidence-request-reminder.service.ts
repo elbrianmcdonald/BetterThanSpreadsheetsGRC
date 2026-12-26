@@ -13,6 +13,7 @@
  */
 
 import { db } from "@/server/db";
+import { runAsSystem } from "@/server/db/middleware/organization-filter";
 import { EvidenceRequestStatus } from "@prisma/client";
 import { emailService } from "@/server/services/email.service";
 import { createAuditLog } from "@/server/services/audit-log.service";
@@ -48,7 +49,7 @@ export async function processEvidenceRequestReminders(): Promise<ReminderProcess
 
   try {
     // Find requests due in 3 days (AC35)
-    const upcomingRequests = await db.evidenceRequest.findMany({
+    const upcomingRequests = await runAsSystem(() => db.evidenceRequest.findMany({
       where: {
         status: EvidenceRequestStatus.PENDING,
         deletedAt: null,
@@ -66,10 +67,10 @@ export async function processEvidenceRequestReminders(): Promise<ReminderProcess
           select: { id: true, name: true, email: true },
         },
       },
-    });
+    }));
 
     // Find overdue requests (AC36)
-    const overdueRequests = await db.evidenceRequest.findMany({
+    const overdueRequests = await runAsSystem(() => db.evidenceRequest.findMany({
       where: {
         status: EvidenceRequestStatus.PENDING,
         deletedAt: null,
@@ -86,7 +87,7 @@ export async function processEvidenceRequestReminders(): Promise<ReminderProcess
           select: { id: true, name: true, email: true },
         },
       },
-    });
+    }));
 
     const appUrl = env.AUTH_URL ?? "http://localhost:3000";
 
@@ -121,7 +122,7 @@ export async function processEvidenceRequestReminders(): Promise<ReminderProcess
         // Log reminder to audit trail
         void createAuditLog({
           organizationId: request.organizationId,
-          userId: "system",
+          userId: null, // system action
           action: "SEND_EVIDENCE_REQUEST_REMINDER",
           entityType: "EvidenceRequest",
           entityId: request.id,
@@ -174,7 +175,7 @@ export async function processEvidenceRequestReminders(): Promise<ReminderProcess
         // Log reminder to audit trail
         void createAuditLog({
           organizationId: request.organizationId,
-          userId: "system",
+          userId: null, // system action
           action: "SEND_EVIDENCE_REQUEST_REMINDER",
           entityType: "EvidenceRequest",
           entityId: request.id,

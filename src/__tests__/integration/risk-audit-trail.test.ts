@@ -10,7 +10,7 @@
 
 import { randomUUID } from "crypto";
 import { UserRole, Severity, RiskStatus } from "@prisma/client";
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 
 // Test data
@@ -141,7 +141,7 @@ describe("Story 4.12: Risk Audit Trail", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Verify audit log was created
-      const auditLogs = await db.auditLog.findMany({
+      const auditLogs = await rawPrisma.auditLog.findMany({
         where: {
           organizationId: testOrg.id,
           entityType: "Risk",
@@ -155,7 +155,7 @@ describe("Story 4.12: Risk Audit Trail", () => {
     });
 
     it("AC2-AC3: Audit log includes all required fields and change details", async () => {
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           organizationId: testOrg.id,
           entityId: testRisk.id,
@@ -181,7 +181,7 @@ describe("Story 4.12: Risk Audit Trail", () => {
     });
 
     it("AC7: Audit log includes actor name and role snapshots", async () => {
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           organizationId: testOrg.id,
           entityId: testRisk.id,
@@ -208,7 +208,7 @@ describe("Story 4.12: Risk Audit Trail", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Verify audit log
-      const auditLogs = await db.auditLog.findMany({
+      const auditLogs = await rawPrisma.auditLog.findMany({
         where: {
           organizationId: testOrg.id,
           entityId: testRisk.id,
@@ -237,7 +237,7 @@ describe("Story 4.12: Risk Audit Trail", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Verify audit log
-      const auditLogs = await db.auditLog.findMany({
+      const auditLogs = await rawPrisma.auditLog.findMany({
         where: {
           organizationId: testOrg.id,
           entityId: testRisk.id,
@@ -378,7 +378,7 @@ describe("Story 4.12: Risk Audit Trail", () => {
   describe("Audit Log Immutability (AC4)", () => {
     it("AC4: Audit logs cannot be deleted via standard queries", async () => {
       // Get an audit log
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           organizationId: testOrg.id,
           entityId: testRisk.id,
@@ -388,7 +388,7 @@ describe("Story 4.12: Risk Audit Trail", () => {
       expect(auditLog).not.toBeNull();
 
       // Verify the log still exists after any operation
-      const stillExists = await db.auditLog.findUnique({
+      const stillExists = await rawPrisma.auditLog.findUnique({
         where: { id: auditLog!.id },
       });
 

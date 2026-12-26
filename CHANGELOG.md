@@ -71,7 +71,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **One-time risk-domain reset**: the migration to v2 truncates `Risk`, `RiskAssessment`, `RiskAssessmentProject`, `RiskRegisterEntry`, `RiskScenario` (and dependent rows via CASCADE) across all orgs and re-seeds 3 sample assessment containers per org (Cloud Migration / Vendor Onboarding — Acme SaaS / Q2 Internal Audit). Forward-only — historical risk data is not preserved.
 - **Assessment Mode** dropdown (SELF / GUIDED / HYBRID) from the maturity create-assessment dialog — all maturity assessments follow the same workflow now. `assessmentMode` is hardcoded to `SELF` on submit for DB compatibility; no schema migration.
 
+### Security
+- **Tenant filter fails closed.** Reads of organization-scoped data without an organization context are rejected, and the `OrThrow` / `AndReturn` query variants, which previously skipped the filter, are now filtered. Cross-organization reads must opt in with `runAsSystem()`.
+
 ### Fixed
+- **SLA breach detection now works.** The finding and treatment cron jobs were rejected by the tenant filter, marked nothing as breached, and still reported success. They now process each organization in its own context and write the breach flag and audit entry together. **The first run after upgrading will flag everything already overdue, and send breach emails for overdue treatments.**
+- Cron endpoints return HTTP 500 when any item fails, instead of 200.
+- Evidence-request reminders and other actions outside an organization session are now recorded in the audit log.
+- Queued compliance recalculations always run for the organization that queued them.
 - **Risk category badge alignment** on the identified-risk editor: the parent 2-col grid was stretching cells to equal height which pushed the title's `items-center` flex label down ~7px relative to "Risk Category". Added `items-start` to the grid; both labels now top-align.
 - **`risk.create` UUID validation** on `discoveryProjectId` rejected cuid IDs (Prisma default), so saving a risk against a seeded project failed. Relaxed to `.string().min(1)`.
 - **`asset.update` and `asset.create`** were validating `ownerId` against the `User` table; corrected to `AssetOwner`, the model the FK actually points to.

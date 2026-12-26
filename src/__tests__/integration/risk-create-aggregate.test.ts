@@ -5,7 +5,7 @@
  * findings and/or a manual override. Never born unscoreable.
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole, Severity, FindingSource } from "@prisma/client";
@@ -142,7 +142,7 @@ describe("Story 22.3: risk.createAggregateRisk", () => {
     expect(Number(risk!.effectiveScore)).toBe(16);
     expect(risk!.effectiveScoreSource).toBe("CALCULATED");
 
-    const row = await db.risk.findUnique({
+    const row = await rawPrisma.risk.findUnique({
       where: { id: risk!.id },
       select: { severity: true, matrixVersionId: true },
     });

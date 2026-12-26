@@ -11,7 +11,7 @@
  * @see Story 7.2: Finding Creation Form
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole, Severity, FindingSource, AuditAction } from "@prisma/client";
@@ -314,7 +314,7 @@ describe("Story 7.2: Finding Creation", () => {
       });
 
       // Verify by fetching the finding directly from DB
-      const finding = await db.finding.findUnique({
+      const finding = await rawPrisma.finding.findUnique({
         where: { id: result.id },
       });
       expect(finding?.organizationId).toBe(testOrg.id);
@@ -331,7 +331,7 @@ describe("Story 7.2: Finding Creation", () => {
       });
 
       // Verify by fetching the finding directly from DB
-      const finding = await db.finding.findUnique({
+      const finding = await rawPrisma.finding.findUnique({
         where: { id: result.id },
       });
       expect(finding?.affectedAssets).toEqual([]);
@@ -462,7 +462,7 @@ describe("Story 7.2: Finding Creation", () => {
       });
 
       // Verify the finding is in org 1
-      const dbFinding1 = await db.finding.findUnique({
+      const dbFinding1 = await rawPrisma.finding.findUnique({
         where: { id: finding1.id },
       });
       expect(dbFinding1?.organizationId).toBe(testOrg.id);
@@ -476,7 +476,7 @@ describe("Story 7.2: Finding Creation", () => {
       });
 
       // Verify the finding is in org 2
-      const dbFinding2 = await db.finding.findUnique({
+      const dbFinding2 = await rawPrisma.finding.findUnique({
         where: { id: finding2.id },
       });
       expect(dbFinding2?.organizationId).toBe(testOrg2.id);
@@ -498,7 +498,7 @@ describe("Story 7.2: Finding Creation", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Verify audit log was created
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Finding",
           entityId: finding.id,
@@ -524,7 +524,7 @@ describe("Story 7.2: Finding Creation", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Finding",
           entityId: finding.id,

@@ -233,7 +233,9 @@ describe("Risk Executive Summary Deliverable (matrix-driven)", () => {
 
   describe("getRiskExecutiveData shaping (matrix-driven)", () => {
     it("returns the matrix descriptor for the assessment", async () => {
-      const data = await getRiskExecutiveData(orgA.id, db as any, projectId);
+      const data = await runWithOrganizationContext(orgA.id, () =>
+        getRiskExecutiveData(orgA.id, db as any, projectId)
+      );
       expect(data).not.toBeNull();
       expect(data!.matrix).not.toBeNull();
       expect(data!.matrix!.name).toBe("Test 5×5 Matrix");
@@ -243,7 +245,9 @@ describe("Risk Executive Summary Deliverable (matrix-driven)", () => {
     });
 
     it("scores findings against the matrix bands (label + color)", async () => {
-      const data = await getRiskExecutiveData(orgA.id, db as any, projectId);
+      const data = await runWithOrganizationContext(orgA.id, () =>
+        getRiskExecutiveData(orgA.id, db as any, projectId)
+      );
       const crit = data!.rows.find((r) => r.title === "Internet-exposed admin interface")!;
       expect(crit.scored).toBe(true);
       expect(crit.score).toBe(25);
@@ -263,7 +267,9 @@ describe("Risk Executive Summary Deliverable (matrix-driven)", () => {
     });
 
     it("rolls up a matrix-aware scorecard (exposure + top-band count)", async () => {
-      const data = await getRiskExecutiveData(orgA.id, db as any, projectId);
+      const data = await runWithOrganizationContext(orgA.id, () =>
+        getRiskExecutiveData(orgA.id, db as any, projectId)
+      );
       // scored avg = (25 + 9) / 2 = 17 → exposure round(17/25*100) = 68, posture 32.
       expect(data!.scorecard[0]).toMatchObject({ label: "Security posture", value: 32 });
       expect(data!.scorecard[1]).toMatchObject({ label: "Risk exposure", value: 68 });
@@ -271,7 +277,9 @@ describe("Risk Executive Summary Deliverable (matrix-driven)", () => {
     });
 
     it("maps discovered risks with matrix band label + color", async () => {
-      const data = await getRiskExecutiveData(orgA.id, db as any, projectId);
+      const data = await runWithOrganizationContext(orgA.id, () =>
+        getRiskExecutiveData(orgA.id, db as any, projectId)
+      );
       expect(data!.risks).toHaveLength(1);
       const risk = data!.risks[0]!;
       expect(risk.score).toBe(16);
@@ -281,7 +289,9 @@ describe("Risk Executive Summary Deliverable (matrix-driven)", () => {
     });
 
     it("returns null for a project id outside the caller org (cross-org isolation)", async () => {
-      const data = await getRiskExecutiveData(orgB.id, db as any, projectId);
+      const data = await runWithOrganizationContext(orgB.id, () =>
+        getRiskExecutiveData(orgB.id, db as any, projectId)
+      );
       expect(data).toBeNull();
     });
   });
@@ -302,7 +312,9 @@ describe("Risk Executive Summary Deliverable (matrix-driven)", () => {
 
   describe("executive-summary section layout", () => {
     it("defaults to all sections enabled in canonical order", async () => {
-      const data = await getRiskExecutiveData(orgA.id, db as any, projectId);
+      const data = await runWithOrganizationContext(orgA.id, () =>
+        getRiskExecutiveData(orgA.id, db as any, projectId)
+      );
       expect(data!.layout).toHaveLength(7);
       expect(data!.layout.every((l) => l.enabled)).toBe(true);
       expect(data!.layout[0]!.key).toBe("statement");

@@ -12,7 +12,7 @@
  * @see Story 4.2: Pre-Built Risk Assessment Templates
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole, Severity, RiskTemplateCategory } from "@prisma/client";
@@ -443,7 +443,7 @@ describe("Story 4.2: Risk Templates", () => {
       // Wait for async audit log
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Risk",
           entityId: risk.id,

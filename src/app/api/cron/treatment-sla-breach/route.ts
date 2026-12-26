@@ -18,6 +18,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { verifyCronRequest } from "@/lib/cron-auth";
+import { cronJobResponse } from "@/lib/cron-response";
 import {
   processTreatmentSlaBreaches,
   getTreatmentSlaBreachStats,
@@ -40,10 +41,7 @@ export async function POST(request: NextRequest) {
 
     console.log(`[Cron] Treatment SLA breach detection complete:`, result);
 
-    return NextResponse.json({
-      success: true,
-      ...result,
-    });
+    return cronJobResponse(result);
   } catch (error) {
     console.error("[Cron] Error processing treatment SLA breaches:", error);
 

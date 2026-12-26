@@ -208,8 +208,12 @@ describe("Risk Deliverable - Story 17.2", () => {
     });
 
     it("returns only the caller org's rows", async () => {
-      const a = await getRiskDeliverableData(orgA.id, db as any);
-      const b = await getRiskDeliverableData(orgB.id, db as any);
+      const a = await runWithOrganizationContext(orgA.id, () =>
+        getRiskDeliverableData(orgA.id, db as any)
+      );
+      const b = await runWithOrganizationContext(orgB.id, () =>
+        getRiskDeliverableData(orgB.id, db as any)
+      );
 
       expect(a.rows).toHaveLength(1);
       expect(a.rows[0]!.title).toBe("Org A critical finding");
@@ -221,7 +225,9 @@ describe("Risk Deliverable - Story 17.2", () => {
     });
 
     it("assigns displayNumber by descending score and computes the scorecard", async () => {
-      const a = await getRiskDeliverableData(orgA.id, db as any);
+      const a = await runWithOrganizationContext(orgA.id, () =>
+        getRiskDeliverableData(orgA.id, db as any)
+      );
       expect(a.rows[0]!.displayNumber).toBe(1);
       expect(a.rows[0]!.severityTier).toBe("critical");
       // single row, score 25 → exposure 100, posture 0, critical 1

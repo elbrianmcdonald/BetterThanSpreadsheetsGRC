@@ -11,7 +11,7 @@
  * @see Story 4.1: Risk Creation via tRPC Procedures and Web Forms
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole, Severity } from "@prisma/client";
@@ -408,7 +408,7 @@ describe("Story 4.1: Risk Creation", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Verify audit log was created
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Risk",
           entityId: risk.id,
@@ -434,7 +434,7 @@ describe("Story 4.1: Risk Creation", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Risk",
           entityId: risk.id,

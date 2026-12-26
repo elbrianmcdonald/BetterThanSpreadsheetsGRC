@@ -12,7 +12,7 @@
  * @see Story 7.7: Risk Scenario Management
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type inferProcedureInput } from "@trpc/server";
@@ -210,7 +210,7 @@ describe("Risk Scenario Management - Story 7.7", () => {
       const caller = createCaller(testUser);
 
       // Get current scenario count
-      const existingScenarios = await db.riskScenario.count({
+      const existingScenarios = await rawPrisma.riskScenario.count({
         where: { assessmentId: testAssessment.id },
       });
 
@@ -272,7 +272,7 @@ describe("Risk Scenario Management - Story 7.7", () => {
       const caller = createCaller(testUser);
 
       // Before adding scenario, check scenario count is 0
-      const beforeCount = await db.riskScenario.count({
+      const beforeCount = await rawPrisma.riskScenario.count({
         where: { assessmentId: gateTestAssessment!.id },
       });
       expect(beforeCount).toBe(0);
@@ -284,7 +284,7 @@ describe("Risk Scenario Management - Story 7.7", () => {
       });
 
       // After adding, scenario count should be 1 (affects gate calculation)
-      const afterCount = await db.riskScenario.count({
+      const afterCount = await rawPrisma.riskScenario.count({
         where: { assessmentId: gateTestAssessment!.id },
       });
       expect(afterCount).toBe(1);
@@ -394,7 +394,7 @@ describe("Risk Scenario Management - Story 7.7", () => {
       expect(result.success).toBe(true);
 
       // Verify deletion
-      const deleted = await db.riskScenario.findUnique({
+      const deleted = await rawPrisma.riskScenario.findUnique({
         where: { id: scenarioToDelete!.id },
       });
       expect(deleted).toBeNull();
@@ -471,7 +471,7 @@ describe("Risk Scenario Management - Story 7.7", () => {
       });
 
       // Before removing, scenario count is 1
-      const beforeCount = await db.riskScenario.count({
+      const beforeCount = await rawPrisma.riskScenario.count({
         where: { assessmentId: gateTestAssessment!.id },
       });
       expect(beforeCount).toBe(1);
@@ -482,7 +482,7 @@ describe("Risk Scenario Management - Story 7.7", () => {
       });
 
       // After removing, scenario count is 0 (affects gate calculation)
-      const afterCount = await db.riskScenario.count({
+      const afterCount = await rawPrisma.riskScenario.count({
         where: { assessmentId: gateTestAssessment!.id },
       });
       expect(afterCount).toBe(0);

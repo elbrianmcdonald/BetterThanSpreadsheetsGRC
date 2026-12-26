@@ -12,6 +12,8 @@
  */
 
 import { db } from "@/server/db";
+import { groupByOrganization } from "@/lib/group-by-organization";
+import { runAsSystem, runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
 import { AuditAction, UserRole } from "@prisma/client";
 import { enqueueEmail } from "./emailQueue.service";
 import { renderSlaBreachedEmail, renderSlaAtRiskEmail } from "@/server/email/templates";
@@ -42,7 +44,7 @@ export async function processTreatmentSlaBreaches(): Promise<TreatmentSlaBreachR
 
   try {
     // Find all treatments that are past due and not yet marked breached
-    const overdueTreatments = await db.riskTreatment.findMany({
+    const overdueTreatments = await runAsSystem(() => db.riskTreatment.findMany({
       where: {
         dueDate: { lt: now },
         slaBreached: false,
@@ -65,7 +67,7 @@ export async function processTreatmentSlaBreaches(): Promise<TreatmentSlaBreachR
           },
         },
       },
-    });
+    }));
 
     result.processedCount = overdueTreatments.length;
 
@@ -74,41 +76,52 @@ export async function processTreatmentSlaBreaches(): Promise<TreatmentSlaBreachR
       return result;
     }
 
-    // Update all overdue treatments to mark as breached
-    const updateResult = await db.riskTreatment.updateMany({
-      where: {
-        id: { in: overdueTreatments.map((t) => t.id) },
-      },
-      data: { slaBreached: true },
-    });
+    // Process each organization in its own context, so one failing organization
+    // does not stop the others. The flag and its audit entry commit together.
+    const byOrganization = groupByOrganization(overdueTreatments);
 
-    result.breachedCount = updateResult.count;
-
-    // Log breach events
-    for (const treatment of overdueTreatments) {
+    for (const [organizationId, treatments] of byOrganization) {
       try {
-        await db.auditLog.create({
-          data: {
-            id: crypto.randomUUID(),
-            organizationId: treatment.organizationId,
-            userId: "system",
-            action: AuditAction.RISK_TREATMENT_SLA_BREACHED,
-            entityType: "RiskTreatment",
-            entityId: treatment.id,
-            changes: {
-              riskId: treatment.riskId,
-              riskTitle: treatment.risk.title,
-              treatmentType: treatment.treatmentType,
-              dueDate: treatment.dueDate?.toISOString(),
-              breachedAt: now.toISOString(),
-            },
-          },
-        });
+        await runWithOrganizationContext(organizationId, async () => {
+          const count = await db.$transaction(async (tx) => {
+            const updated = await tx.riskTreatment.updateMany({
+              where: { id: { in: treatments.map((t) => t.id) } },
+              data: { slaBreached: true },
+            });
+            await tx.auditLog.createMany({
+              data: treatments.map((treatment) => ({
+                id: crypto.randomUUID(),
+                organizationId,
+                userId: null, // system action
+                action: AuditAction.RISK_TREATMENT_SLA_BREACHED,
+                entityType: "RiskTreatment",
+                entityId: treatment.id,
+                changes: {
+                  riskId: treatment.riskId,
+                  riskTitle: treatment.risk.title,
+                  treatmentType: treatment.treatmentType,
+                  dueDate: treatment.dueDate?.toISOString(),
+                  breachedAt: now.toISOString(),
+                },
+              })),
+            });
+            return updated.count;
+          });
+          result.breachedCount += count;
 
-        // Story 16.8 AC9, AC10: Send breach notification to risk owners and GRC Analysts
-        await sendSlaBreachedNotifications(treatment, now);
-      } catch (logError) {
-        const errorMsg = `Failed to log breach for treatment ${treatment.id}: ${logError instanceof Error ? logError.message : "Unknown error"}`;
+          // Story 16.8 AC9, AC10: Send breach notification to risk owners and GRC Analysts
+          for (const treatment of treatments) {
+            try {
+              await sendSlaBreachedNotifications(treatment, now);
+            } catch (notifyError) {
+              const errorMsg = `Failed to notify breach for treatment ${treatment.id}: ${notifyError instanceof Error ? notifyError.message : "Unknown error"}`;
+              console.error(`[Treatment SLA] ${errorMsg}`);
+              result.errors.push(errorMsg);
+            }
+          }
+        });
+      } catch (orgError) {
+        const errorMsg = `Failed to mark breaches for organization ${organizationId}: ${orgError instanceof Error ? orgError.message : "Unknown error"}`;
         console.error(`[Treatment SLA] ${errorMsg}`);
         result.errors.push(errorMsg);
       }
@@ -134,7 +147,7 @@ export async function getTreatmentSlaBreachStats() {
   const now = new Date();
   const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
 
-  const [breached, atRisk, onTrack] = await Promise.all([
+  const [breached, atRisk, onTrack] = await runAsSystem(() => Promise.all([
     // Breached: past due or marked breached
     db.riskTreatment.count({
       where: {
@@ -158,7 +171,7 @@ export async function getTreatmentSlaBreachStats() {
         slaBreached: false,
       },
     }),
-  ]);
+  ]));
 
   return { breached, atRisk, onTrack };
 }
@@ -184,7 +197,7 @@ export async function processTreatmentSlaAtRisk(): Promise<{
   try {
     // Find treatments due within 3 days that haven't been notified for at-risk
     // We track this by checking if notification was already sent today
-    const atRiskTreatments = await db.riskTreatment.findMany({
+    const atRiskTreatments = await runAsSystem(() => db.riskTreatment.findMany({
       where: {
         completedAt: null,
         slaBreached: false,
@@ -216,7 +229,7 @@ export async function processTreatmentSlaAtRisk(): Promise<{
           select: { name: true },
         },
       },
-    });
+    }));
 
     result.processedCount = atRiskTreatments.length;
 
@@ -236,10 +249,12 @@ export async function processTreatmentSlaAtRisk(): Promise<{
         await sendSlaAtRiskNotifications(treatment, daysRemaining);
 
         // Mark as notified
-        await db.riskTreatment.update({
-          where: { id: treatment.id },
-          data: { atRiskNotifiedAt: now },
-        });
+        await runWithOrganizationContext(treatment.organizationId, () =>
+          db.riskTreatment.update({
+            where: { id: treatment.id },
+            data: { atRiskNotifiedAt: now },
+          })
+        );
 
         result.notifiedCount++;
       } catch (error) {

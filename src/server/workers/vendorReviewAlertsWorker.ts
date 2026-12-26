@@ -9,6 +9,7 @@
  */
 
 import { db } from "@/server/db";
+import { runAsSystem } from "@/server/db/middleware/organization-filter";
 import { VendorStatus } from "@prisma/client";
 import { enqueueEmail } from "@/server/services/emailQueue.service";
 import {
@@ -62,7 +63,7 @@ export async function processVendorReviewAlerts(): Promise<ReviewAlertsResult> {
     // - Active vendors only
     // - With a nextReviewDate set
     // - Where nextReviewDate is within 7 days OR already past
-    const vendors = await db.vendor.findMany({
+    const vendors = await runAsSystem(() => db.vendor.findMany({
       where: {
         status: VendorStatus.ACTIVE,
         nextReviewDate: {
@@ -87,7 +88,7 @@ export async function processVendorReviewAlerts(): Promise<ReviewAlertsResult> {
           select: { completedAt: true },
         },
       },
-    });
+    }));
 
     for (const vendor of vendors) {
       if (!vendor.nextReviewDate) continue;
@@ -235,7 +236,7 @@ export async function getVendorReviewAlertsCounts(): Promise<{
   const sevenDaysFromNow = new Date();
   sevenDaysFromNow.setDate(sevenDaysFromNow.getDate() + 7);
 
-  const [dueWithin7Days, overdue] = await Promise.all([
+  const [dueWithin7Days, overdue] = await runAsSystem(() => Promise.all([
     db.vendor.count({
       where: {
         status: VendorStatus.ACTIVE,
@@ -253,7 +254,7 @@ export async function getVendorReviewAlertsCounts(): Promise<{
         },
       },
     }),
-  ]);
+  ]));
 
   return { dueWithin7Days, overdue };
 }

@@ -12,7 +12,7 @@
  * @see Story 7.3: Finding Triage Workflow
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole, Severity, FindingSource, FindingStatus, AuditAction } from "@prisma/client";
@@ -298,7 +298,7 @@ describe("Story 7.3: Finding Triage Workflow", () => {
       });
 
       // Verify by fetching from DB with triager relation
-      const dbFinding = await db.finding.findUnique({
+      const dbFinding = await rawPrisma.finding.findUnique({
         where: { id: result.id },
         include: { triager: true },
       });
@@ -528,7 +528,7 @@ describe("Story 7.3: Finding Triage Workflow", () => {
       // Give async audit log time to complete
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Finding",
           entityId: finding.id,
@@ -559,7 +559,7 @@ describe("Story 7.3: Finding Triage Workflow", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Finding",
           entityId: finding.id,
@@ -586,7 +586,7 @@ describe("Story 7.3: Finding Triage Workflow", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Finding",
           entityId: duplicateFinding.id,

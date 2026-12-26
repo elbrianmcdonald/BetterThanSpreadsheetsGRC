@@ -846,7 +846,7 @@ describe("AC6: Cascade Delete Tests", () => {
     await caller.strategy.delete({ id: strategyId });
 
     // Verify cascade
-    const deletedStrategy = await db.strategy.findUnique({ where: { id: strategyId } });
+    const deletedStrategy = await rawPrisma.strategy.findUnique({ where: { id: strategyId } });
     const deletedGoal = await db.goal.findUnique({ where: { id: goalId } });
     const deletedObjective = await db.objective.findUnique({ where: { id: objectiveId } });
     const remainingHistory = await db.strategyHistory.count({ where: { strategyId } });
@@ -867,7 +867,7 @@ describe("AC7: Atomic Operation Tests", () => {
     const caller = createCaller(cisoA);
 
     // Get initial count
-    const initialCount = await db.strategy.count({
+    const initialCount = await rawPrisma.strategy.count({
       where: { organizationId: orgA.id },
     });
 
@@ -884,7 +884,7 @@ describe("AC7: Atomic Operation Tests", () => {
     }
 
     // Verify count unchanged
-    const finalCount = await db.strategy.count({
+    const finalCount = await rawPrisma.strategy.count({
       where: { organizationId: orgA.id },
     });
 

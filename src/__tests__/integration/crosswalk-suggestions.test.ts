@@ -6,7 +6,7 @@
  * @see docs/sprint-artifacts/26-1-transitive-suggestions.md
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import {
@@ -212,7 +212,7 @@ describe("crosswalk suggestion generation - Story 26.1", () => {
     expect(res.generated).toBe(0);
 
     // OC2→B-1 stays a single REJECTED row (never re-suggested).
-    const oc2b1 = await db.orgControlFrameworkMapping.findMany({
+    const oc2b1 = await rawPrisma.orgControlFrameworkMapping.findMany({
       where: { organizationId: org.id, orgControlId: oc2, frameworkControlId: C["B-1"] },
       select: { status: true },
     });

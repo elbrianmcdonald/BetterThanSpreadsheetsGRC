@@ -10,7 +10,7 @@
  *  - a fresh treatment decision clears the re-review flag
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import {
@@ -127,7 +127,7 @@ async function mkScoredFinding(
 }
 
 async function riskAcceptanceState(riskId: string) {
-  const r = await db.risk.findUnique({
+  const r = await rawPrisma.risk.findUnique({
     where: { id: riskId },
     select: { acceptanceReReviewRequired: true, nextReviewDue: true, effectiveScore: true },
   });
@@ -240,7 +240,7 @@ describe("Story 23.1: risk-level acceptance", () => {
     expect(t.decidedById).toBe(approver.id);
 
     await settle();
-    const audit = await db.auditLog.findFirst({
+    const audit = await rawPrisma.auditLog.findFirst({
       where: {
         organizationId: testOrg.id,
         entityType: "RiskTreatment",
@@ -265,7 +265,7 @@ describe("Story 23.1: risk-level acceptance", () => {
     });
     await settle();
 
-    const f = await db.finding.findUnique({
+    const f = await rawPrisma.finding.findUnique({
       where: { id: finding.id },
       select: { status: true },
     });
@@ -295,7 +295,7 @@ describe("Story 23.1: risk-level acceptance", () => {
     expect(state.nextReviewDue!.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
 
     // ...and the recompute audit records the flagging
-    const audit = await db.auditLog.findFirst({
+    const audit = await rawPrisma.auditLog.findFirst({
       where: {
         organizationId: testOrg.id,
         entityType: "Risk",
@@ -395,13 +395,13 @@ describe("Story 23.5: acceptance bypass paths are closed (review CR-1/CR-2)", ()
       ],
     });
 
-    const risk = await db.risk.findFirst({
+    const risk = await rawPrisma.risk.findFirst({
       where: { title: "Card risk proposed as ACCEPT", organizationId: testOrg.id },
       select: { id: true },
     });
     expect(risk).not.toBeNull();
 
-    const treatments = await db.riskTreatment.count({ where: { riskId: risk!.id } });
+    const treatments = await rawPrisma.riskTreatment.count({ where: { riskId: risk!.id } });
     expect(treatments).toBe(0); // decision must come via the guarded createTreatment
 
     // ...while REMEDIATE on the card still records a treatment normally.
@@ -426,11 +426,11 @@ describe("Story 23.5: acceptance bypass paths are closed (review CR-1/CR-2)", ()
         },
       ],
     });
-    const remRisk = await db.risk.findFirst({
+    const remRisk = await rawPrisma.risk.findFirst({
       where: { title: "Card risk proposed as REMEDIATE", organizationId: testOrg.id },
       select: { id: true },
     });
-    expect(await db.riskTreatment.count({ where: { riskId: remRisk!.id } })).toBe(1);
+    expect(await rawPrisma.riskTreatment.count({ where: { riskId: remRisk!.id } })).toBe(1);
   });
 
   it("CR-2: updateRisk cannot set the acceptance decision markers", async () => {
@@ -445,7 +445,7 @@ describe("Story 23.5: acceptance bypass paths are closed (review CR-1/CR-2)", ()
       ...({ acceptedById: creator.id, acceptedAt: new Date() } as Record<string, unknown>),
     } as never);
 
-    const risk = await db.risk.findUnique({
+    const risk = await rawPrisma.risk.findUnique({
       where: { id: riskId },
       select: { acceptanceJustification: true, acceptedById: true, acceptedAt: true },
     });
