@@ -1501,6 +1501,8 @@ model User {
   assignedFrameworks                      String[]                    @default([])
   // Set => the user cannot sign in, and existing sessions stop working.
   disabledAt                              DateTime?
+  // Sessions started before the password last changed stop working.
+  passwordChangedAt                       DateTime?
   createdAt                               DateTime                    @default(now())
   updatedAt                               DateTime
   Account                                 Account[]

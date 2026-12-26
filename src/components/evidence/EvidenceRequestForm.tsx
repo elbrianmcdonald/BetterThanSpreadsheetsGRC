@@ -14,11 +14,11 @@
  * @see Story 3.12: Evidence Request Workflow
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { format, addDays } from "date-fns";
+import { format } from "date-fns";
 import {
   Calendar as CalendarIcon,
   Loader2,
@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 
 import { api } from "@/trpc/react";
+import { DEFAULT_SLA_SETTINGS, daysFromNow } from "@/lib/sla-settings";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -125,11 +126,19 @@ export function EvidenceRequestForm({
     defaultValues: {
       recipientUserId: "",
       controlTaxonomyIds: preselectedDomainIds,
-      dueDate: addDays(new Date(), 7), // Default to 1 week from now
+      dueDate: daysFromNow(DEFAULT_SLA_SETTINGS.evidenceRequestDays),
       instructions: "",
       frameworkCode: preselectedFrameworkCode,
     },
   });
+
+  // Use the company's own default unless the user already picked a date.
+  const { data: slaSettings } = api.slaSettings.get.useQuery();
+  useEffect(() => {
+    if (slaSettings && !form.getFieldState("dueDate").isDirty) {
+      form.resetField("dueDate", { defaultValue: daysFromNow(slaSettings.evidenceRequestDays) });
+    }
+  }, [slaSettings, form]);
 
   const selectedDomainIds = form.watch("controlTaxonomyIds");
 

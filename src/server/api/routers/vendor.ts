@@ -24,35 +24,11 @@ import {
 } from "@/server/api/trpc";
 import { READ_ROLES, WRITE_ROLES } from "@/lib/auth/roles";
 import { generateIdentifier } from "@/server/services/identifierService";
+import { monthsFromNow } from "@/lib/sla-settings";
+import { getSlaSettings } from "@/server/services/sla-settings.service";
 import { createAuditLog } from "@/server/services/audit-log.service";
 import { enqueueEmail } from "@/server/services/emailQueue.service";
 import { renderVendorOwnerAssignedEmail } from "@/server/email/templates";
-
-/**
- * Calculate next review date based on risk tier (FR12)
- * - Critical: 6 months
- * - High: 12 months
- * - Medium: 18 months
- * - Low: 24 months
- */
-function calculateNextReviewDate(tier: VendorRiskTier, fromDate: Date = new Date()): Date {
-  const date = new Date(fromDate);
-  switch (tier) {
-    case VendorRiskTier.CRITICAL:
-      date.setMonth(date.getMonth() + 6);
-      break;
-    case VendorRiskTier.HIGH:
-      date.setMonth(date.getMonth() + 12);
-      break;
-    case VendorRiskTier.MEDIUM:
-      date.setMonth(date.getMonth() + 18);
-      break;
-    case VendorRiskTier.LOW:
-      date.setMonth(date.getMonth() + 24);
-      break;
-  }
-  return date;
-}
 
 /**
  * Roles that can view vendors (FR8)
@@ -903,7 +879,8 @@ export const vendorRouter = createTRPCRouter({
       }
 
       // Calculate next review date based on tier (FR12)
-      const nextReviewDate = calculateNextReviewDate(riskTier);
+      const { vendorReviewMonths } = await getSlaSettings(ctx.db, organizationId);
+      const nextReviewDate = monthsFromNow(vendorReviewMonths[riskTier]);
 
       // Update vendor
       const vendor = await ctx.db.vendor.update({
@@ -1170,6 +1147,7 @@ export const vendorRouter = createTRPCRouter({
       const userId = ctx.session!.user.id;
       const { vendors } = input;
 
+      const { vendorReviewMonths } = await getSlaSettings(ctx.db, organizationId);
       const createdVendors: Array<{ id: string; identifier: string; name: string }> = [];
       const errors: Array<{ row: number; name: string; error: string }> = [];
 
@@ -1190,7 +1168,7 @@ export const vendorRouter = createTRPCRouter({
           }
 
           // Calculate next review date if tier is set
-          const nextReviewDate = riskTier ? calculateNextReviewDate(riskTier) : null;
+          const nextReviewDate = riskTier ? monthsFromNow(vendorReviewMonths[riskTier]) : null;
 
           // Create vendor
           const vendor = await ctx.db.vendor.create({

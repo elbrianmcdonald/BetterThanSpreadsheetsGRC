@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { auth } from "@/server/auth";
 import { requireRole } from "@/lib/auth/route-protection";
 import { UserRole } from "@prisma/client";
+import { env } from "@/env";
+import { isBackupOverdue, listAutomaticBackups } from "@/server/services/backup.service";
 import { BackupsClient } from "./client";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +17,11 @@ export default async function BackupsPage() {
   const session = await auth();
   requireRole(session, [UserRole.ADMINISTRATOR], "/admin/backups");
 
+  const backups = await listAutomaticBackups().catch((error) => {
+    console.error("[Backup] Cannot read the backups folder:", error);
+    return [];
+  });
+
   return (
     <Suspense
       fallback={
@@ -23,7 +30,11 @@ export default async function BackupsPage() {
         </div>
       }
     >
-      <BackupsClient />
+      <BackupsClient
+        automaticBackups={backups}
+        overdue={isBackupOverdue(backups)}
+        enabled={env.WORKER_ENABLED}
+      />
     </Suspense>
   );
 }

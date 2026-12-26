@@ -470,7 +470,7 @@ export async function generateEvidencePackagePDF(
 
   try {
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: "networkidle0" });
+    await page.setContent(html, { waitUntil: "load" });
 
     // AC17-AC21: PDF styling and format
     const pdfBuffer = await page.pdf({

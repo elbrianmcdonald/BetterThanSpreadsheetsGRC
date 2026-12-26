@@ -45,6 +45,10 @@ README.md
 INSTALL.md
 CLAUDE.md
 
+# User data
+uploads
+backups
+
 # Misc
 .prettierrc
 .eslintrc.json

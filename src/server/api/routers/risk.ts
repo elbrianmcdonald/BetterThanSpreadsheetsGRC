@@ -38,6 +38,12 @@ import {
   type PrismaClient
 } from "@prisma/client";
 import { APPROVE_ROLES, WRITE_ROLES } from "@/lib/auth/roles";
+import { daysFromNow } from "@/lib/sla-settings";
+import {
+  getSlaSettings,
+  getTreatmentSla,
+  treatmentDaysFor,
+} from "@/server/services/sla-settings.service";
 import { isRiskUnreviewed } from "@/lib/risk-review";
 // Story 5.6: CSV Export imports
 import {
@@ -5338,6 +5344,7 @@ export const riskRouter = createTRPCRouter({
         riskId: z.string(),
         treatmentType: z.enum(["ACCEPT", "REMEDIATE", "TRANSFER", "AVOID"]),
         justification: z.string().min(1),
+        // Only when the user picked a date; otherwise the SLA for the severity applies.
         slaDays: z.number().positive().optional(),
         // Treatment action details
         detail: z.string().optional().nullable(),
@@ -5361,6 +5368,9 @@ export const riskRouter = createTRPCRouter({
           status: true,
           matrixVersionId: true,
           createdById: true,
+          severity: true,
+          inherentScoreLabel: true,
+          effectiveScoreLabel: true,
         },
       });
 
@@ -5380,10 +5390,13 @@ export const riskRouter = createTRPCRouter({
         });
       }
 
-      // Calculate due date if SLA provided
-      const dueDate = input.slaDays
-        ? new Date(Date.now() + input.slaDays * 24 * 60 * 60 * 1000)
-        : null;
+      // An accepted risk has nothing left to finish, so it gets no deadline.
+      const slaDays =
+        input.slaDays ??
+        (input.treatmentType === "ACCEPT"
+          ? null
+          : (await getTreatmentSla(ctx.db, organizationId, risk)).days);
+      const dueDate = slaDays ? daysFromNow(slaDays) : null;
 
       // Prepare residual score data
       let residualScore: Prisma.Decimal | null = null;
@@ -5449,7 +5462,7 @@ export const riskRouter = createTRPCRouter({
           riskId: input.riskId,
           treatmentType: input.treatmentType,
           justification: input.justification,
-          slaDays: input.slaDays,
+          slaDays,
           dueDate,
           decidedById: userId,
           // Treatment action details
@@ -5497,7 +5510,7 @@ export const riskRouter = createTRPCRouter({
           after: {
             riskId: input.riskId,
             treatmentType: input.treatmentType,
-            slaDays: input.slaDays,
+            slaDays,
             dueDate: dueDate?.toISOString(),
             residualLikelihood: input.residualLikelihood,
             residualImpact: input.residualImpact,
@@ -5509,6 +5522,25 @@ export const riskRouter = createTRPCRouter({
       });
 
       return treatment;
+    }),
+
+  /** Severity and deadline the treatment page shows before a decision is recorded. */
+  getTreatmentSla: organizationProcedure
+    .input(z.object({ riskId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const risk = await ctx.db.risk.findFirst({
+        where: { id: input.riskId, organizationId: ctx.organizationId },
+        select: {
+          severity: true,
+          matrixVersionId: true,
+          inherentScoreLabel: true,
+          effectiveScoreLabel: true,
+        },
+      });
+      if (!risk) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Risk not found" });
+      }
+      return getTreatmentSla(ctx.db, ctx.organizationId, risk);
     }),
 
   /**
@@ -6050,8 +6082,10 @@ export const riskRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND", message: "Risk not found" });
       }
 
-      // Fresh deadline on return: 7 days unless the reviewer sets one.
-      const newDueDate = input.newDueDate ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      // Fresh deadline on return, unless the reviewer sets one.
+      const newDueDate =
+        input.newDueDate ??
+        daysFromNow((await getSlaSettings(ctx.db, organizationId)).returnedRiskDays);
 
       const updated = await ctx.db.$transaction(async (tx) => {
         const { count } = await tx.risk.updateMany({
@@ -6275,9 +6309,9 @@ export const riskRouter = createTRPCRouter({
       // Create all risks in a transaction, wrapped in a RiskAssessmentProject
       // so the assessment shows up on /risk-assessments. Each child Risk is
       // linked to the project via discoveryProjectId.
+      const slaSettings = await getSlaSettings(ctx.db, organizationId);
       const createdRisks = await ctx.db.$transaction(async (tx) => {
-        const dueDate = new Date();
-        dueDate.setDate(dueDate.getDate() + 30);
+        const dueDate = daysFromNow(slaSettings.riskAssessmentDays);
 
         const project = await tx.riskAssessmentProject.create({
           data: {
@@ -6527,16 +6561,7 @@ export const riskRouter = createTRPCRouter({
           // card); the formal decision must come from another authorized
           // user through risk.createTreatment, which enforces the guard.
           if (riskInput.treatment && riskInput.treatment !== "ACCEPT") {
-            // Get SLA days from threshold
-            let slaDays = 30; // Default
-            if (inherentScoreLabel) {
-              const threshold = thresholds.find(
-                (t) => t.label.toLowerCase() === inherentScoreLabel!.toLowerCase()
-              );
-              if (threshold) {
-                slaDays = threshold.slaDays;
-              }
-            }
+            const slaDays = treatmentDaysFor(slaSettings, inherentScoreLabel, thresholds);
 
             await tx.riskTreatment.create({
               data: {
@@ -6548,7 +6573,7 @@ export const riskRouter = createTRPCRouter({
                 decidedById: userId,
                 decidedAt: new Date(),
                 slaDays,
-                dueDate: riskInput.treatmentDueDate ?? new Date(Date.now() + slaDays * 24 * 60 * 60 * 1000),
+                dueDate: riskInput.treatmentDueDate ?? daysFromNow(slaDays),
               },
             });
           }

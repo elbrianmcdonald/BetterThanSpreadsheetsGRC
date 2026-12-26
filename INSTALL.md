@@ -303,17 +303,17 @@ requires a different one. Point ingress at 3000 and use `/api/health` as the pro
 |---|---|---|
 | `AUTH_URL` | — | Public base URL, e.g. `https://grc.example.com`. Set this if auth callbacks land on the wrong host. |
 | `SEED_ON_STARTUP` | `false` | Seed frameworks + demo data. The app also self-seeds when the DB has no users. |
-| `EMAIL_PROVIDER` | `console` | `sendgrid`, `ses`, or `console`. See the security note in `.env.example` before leaving this as `console`. |
+| `EMAIL_PROVIDER` | `console` | `sendgrid`, `ses`, or `console` (no email is sent). |
 | `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | — | Sender identity when a real provider is configured. |
 | `SENDGRID_API_KEY` | — | Required when `EMAIL_PROVIDER=sendgrid`. |
 | `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY` | — | Required when `EMAIL_PROVIDER=ses`. |
 | `ENABLE_MALWARE_SCAN`, `CLAMAV_HOST`, `CLAMAV_PORT` | off | ClamAV evidence scanning. Needs a reachable ClamAV service. |
-| `WORKER_ENABLED` | `true` | Set `false` to disable in-process background workers. |
+| `WORKER_ENABLED` | `true` | Set `false` to disable in-process background workers, including the daily SLA check and the weekly backup. |
+| `BACKUP_DIR` | `/app/backups` | Where the weekly backups go. Mount persistent storage there, or they are lost when the container is replaced. |
 | `WORKER_INTERVAL` | `30000` | Worker tick, in milliseconds. |
 
-> Two names in `docker-compose.yml` differ from what the app actually reads: Compose sets
-> `ENABLE_CLAMAV` and `NEXTAUTH_URL`, but the app reads **`ENABLE_MALWARE_SCAN`** and
-> **`AUTH_URL`**. Use the names in this table — the Compose spellings are silently ignored.
+> `docker-compose.yml` sets `ENABLE_CLAMAV`, but the app reads **`ENABLE_MALWARE_SCAN`**; the Compose
+> spelling is silently ignored. For `AUTH_URL`, the older name `NEXTAUTH_URL` works too.
 
 ### Azure Container Apps example
 
@@ -359,9 +359,14 @@ trace, you are on an image built before this check existed — the variable name
 ## Scheduling cron jobs
 
 The app exposes three POST endpoints that perform daily background work. Each
-is protected by the `CRON_SECRET` bearer token from `.env`. Without an external
-scheduler hitting them, evidence-request reminders and SLA breach detection
-will not run.
+is protected by the `CRON_SECRET` bearer token from `.env`.
+
+The app checks SLAs itself, when it starts and every 24 hours, so only the
+evidence-request reminder emails need an external scheduler. The app's own check
+sends no email. The treatment endpoint emails risk owners and analysts about
+treatments it is the first to mark overdue; to rely on those emails, set
+`WORKER_ENABLED=false` (this also stops the email queue, vendor review alerts and
+weekly backups).
 
 Endpoints:
 
@@ -483,13 +488,11 @@ AWS_SES_SECRET_ACCESS_KEY=...
 EMAIL_FROM_ADDRESS=noreply@example.com
 ```
 
-> **Password reset delivery.** With `EMAIL_PROVIDER=console` (the default) the
-> app has no way to email reset links, so the "Forgot password" flow shows the
-> link **on-screen** to whoever submits the form. This keeps self-service
-> working without email, but it means anyone who can name a registered email
-> can obtain a working reset link — only run console mode on a trusted or
-> internal network. Configuring SendGrid or SES above switches delivery to
-> email automatically and disables the on-screen link.
+> **Password reset without email.** With `EMAIL_PROVIDER=console` (the default)
+> **Forgot password** tells the user to ask an administrator, who can set a new
+> password under **Administration → User Management**. If the only administrator is
+> locked out, use **Forgot password** and take the reset link from the server log:
+> `docker compose logs app | grep "Reset link"`.
 
 ---
 
@@ -536,7 +539,11 @@ Sign in as an organization admin and go to **Administration → Backups** (`/adm
 
 - **Download backup** — produces a `.tar.gz` on demand containing a plain-text
   Postgres dump (`db.sql`) plus all uploaded evidence files (`uploads/`). Saved
-  directly to your browser; nothing is persisted on the server.
+  directly to your browser.
+- **Automatic backups** — the same archive, made every Saturday at 08:00 UTC, or when
+  the app next runs if it was off. The last 4 are kept in the `app_backups` volume and
+  can be downloaded here. They include all uploads, so allow disk space for 4 copies.
+  They are on the same server as the app: keep a copy somewhere else too.
 - **Restore from backup** — upload a previously downloaded archive. The app
   replaces the database and the uploads volume with the archive's contents, and
   upgrades a backup from an older version. If anything fails, it puts the current
@@ -549,7 +556,7 @@ Sign in as an organization admin and go to **Administration → Backups** (`/adm
 
 ### From the command line
 
-For CI or scheduled backups, use `pg_dump` against the postgres container:
+For CI or your own schedule, use `pg_dump` against the postgres container:
 
 ```bash
 # Database only

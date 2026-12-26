@@ -48,6 +48,7 @@ export function RiskReviewActions({
     toast.success(message);
     close();
     void utils.risk.getReviewQueue.invalidate();
+    void utils.notification.list.invalidate();
     onReviewed?.();
   };
 

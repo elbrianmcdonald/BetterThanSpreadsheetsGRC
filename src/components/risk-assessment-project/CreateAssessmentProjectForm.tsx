@@ -17,12 +17,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
-import { addWeeks, startOfDay } from "date-fns";
+import { useEffect } from "react";
+import { startOfDay } from "date-fns";
 import { format } from "date-fns";
 import { Loader2, Calendar } from "lucide-react";
 import { toast } from "sonner";
 
 import { api } from "@/trpc/react";
+import { DEFAULT_SLA_SETTINGS, daysFromNow } from "@/lib/sla-settings";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -86,10 +88,18 @@ export function CreateAssessmentProjectForm() {
       subject: "",
       description: "",
       matrixVersionId: "",
-      dueDate: addWeeks(new Date(), 2), // Default to 2 weeks from today
+      dueDate: daysFromNow(DEFAULT_SLA_SETTINGS.riskAssessmentDays),
       assignToSelf: true,
     },
   });
+
+  // Use the company's own default unless the user already picked a date.
+  const { data: slaSettings } = api.slaSettings.get.useQuery();
+  useEffect(() => {
+    if (slaSettings && !form.getFieldState("dueDate").isDirty) {
+      form.resetField("dueDate", { defaultValue: daysFromNow(slaSettings.riskAssessmentDays) });
+    }
+  }, [slaSettings, form]);
 
   // Create mutation
   const createMutation = api.riskAssessmentProject.create.useMutation({

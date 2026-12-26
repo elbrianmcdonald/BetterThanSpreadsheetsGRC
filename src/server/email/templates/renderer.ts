@@ -45,7 +45,7 @@ const DEFAULT_UTM: UTMParams = {
  * Get the base URL from environment
  */
 export function getBaseUrl(): string {
-  return process.env.NEXTAUTH_URL || process.env.BASE_URL || "http://localhost:3000";
+  return process.env.AUTH_URL || process.env.NEXTAUTH_URL || process.env.BASE_URL || "http://localhost:3000";
 }
 
 /**

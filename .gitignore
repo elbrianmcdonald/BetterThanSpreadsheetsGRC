@@ -52,6 +52,9 @@ yarn-error.log*
 # uploads (user data, not source)
 /uploads
 
+# automatic backups (user data, not source)
+/backups
+
 # test artifacts
 /test-results
 /playwright-report

@@ -65,10 +65,8 @@ export function CompliancePlanDetail({ planId }: { planId: string }) {
 
   const handleRaiseRequest = async (itemId: string) => {
     if (!reqRecipient || !reqInstructions.trim()) return;
-    const dueDate = new Date();
-    dueDate.setDate(dueDate.getDate() + 30);
     try {
-      await raiseRequest.mutateAsync({ itemId, recipientUserId: reqRecipient, dueDate, instructions: reqInstructions.trim() });
+      await raiseRequest.mutateAsync({ itemId, recipientUserId: reqRecipient, instructions: reqInstructions.trim() });
       setRequestingItemId(null);
       setReqRecipient("");
       setReqInstructions("");

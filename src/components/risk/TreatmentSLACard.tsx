@@ -32,6 +32,7 @@ import { api } from "@/trpc/react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DEFAULT_SLA_SETTINGS } from "@/lib/sla-settings";
 import { cn } from "@/lib/utils";
 
 interface TreatmentSLACardProps {
@@ -100,7 +101,7 @@ const slaStatusConfig = {
 /**
  * Calculate SLA status based on due date
  */
-function getSLAStatus(dueDate: Date | null, completedAt: Date | null): {
+function getSLAStatus(dueDate: Date | null, completedAt: Date | null, atRiskDays: number): {
   status: "on_track" | "at_risk" | "breached" | "completed";
   daysRemaining: number | null;
   daysOverdue: number | null;
@@ -117,7 +118,7 @@ function getSLAStatus(dueDate: Date | null, completedAt: Date | null): {
 
   if (days < 0) {
     return { status: "breached", daysRemaining: null, daysOverdue: Math.abs(days) };
-  } else if (days <= 3) {
+  } else if (days <= atRiskDays) {
     return { status: "at_risk", daysRemaining: days, daysOverdue: null };
   } else {
     return { status: "on_track", daysRemaining: days, daysOverdue: null };
@@ -130,6 +131,8 @@ export function TreatmentSLACard({ riskId, className }: TreatmentSLACardProps) {
     { riskId },
     { enabled: !!riskId }
   );
+
+  const { data: settings = DEFAULT_SLA_SETTINGS } = api.slaSettings.get.useQuery();
 
   // Get the most recent active treatment (not completed)
   const activeTreatment = treatments?.find((t) => !t.completedAt);
@@ -186,7 +189,8 @@ export function TreatmentSLACard({ riskId, className }: TreatmentSLACardProps) {
 
   const slaInfo = getSLAStatus(
     treatment.dueDate ? new Date(treatment.dueDate) : null,
-    treatment.completedAt ? new Date(treatment.completedAt) : null
+    treatment.completedAt ? new Date(treatment.completedAt) : null,
+    settings.atRiskDays
   );
   const statusConfig = slaStatusConfig[slaInfo.status];
   const StatusIcon = statusConfig.icon;

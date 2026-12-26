@@ -58,11 +58,13 @@ import { biaDependencyRouter } from "@/server/api/routers/biaDependency";
 import { biaDashboardRouter } from "@/server/api/routers/biaDashboard";
 import { assetRouter } from "@/server/api/routers/asset";
 import { assetOwnerRouter } from "@/server/api/routers/assetOwner";
+import { slaSettingsRouter } from "@/server/api/routers/slaSettings";
 import { systemSettingsRouter } from "@/server/api/routers/systemSettings";
 import { biaSystemContingencyRouter } from "@/server/api/routers/biaSystemContingency";
 import { deliverableRouter } from "@/server/api/routers/deliverable";
 import { engagementRouter } from "@/server/api/routers/engagement";
 import { pathwayRouter } from "@/server/api/routers/pathway";
+import { notificationRouter } from "@/server/api/routers/notification";
 import { actionPlanRouter } from "@/server/api/routers/actionPlan";
 import { createCallerFactory, createTRPCRouter } from "@/server/api/trpc";
 
@@ -132,11 +134,13 @@ export const appRouter = createTRPCRouter({
   biaDashboard: biaDashboardRouter, // Epic 13: BIA Reporting & Compliance
   asset: assetRouter, // Epic 14: Asset Registry & BIA Integration
   assetOwner: assetOwnerRouter, // Epic 14: Asset Owners (separate from Users)
+  slaSettings: slaSettingsRouter, // Due dates and SLAs an administrator can change
   systemSettings: systemSettingsRouter, // Deployment-level settings: hostname + TLS
   biaSystemContingency: biaSystemContingencyRouter, // NIST SP 800-34 System Contingency BIA (asset/process-anchored)
   deliverable: deliverableRouter, // Story 17.1: Consulting Deliverable Shell + PDF export
   engagement: engagementRouter, // Epic 18: Consulting Engagement wrapper (polymorphic over assessments)
   pathway: pathwayRouter, // Epic 19: Exploitation Pathway (per-assessment, findings + risks)
+  notification: notificationRouter, // What the bell and the Review Queue count show
   actionPlan: actionPlanRouter, // Remediation Roadmap: per-assessment Action Plan initiatives
 });
 

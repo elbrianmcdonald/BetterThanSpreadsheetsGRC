@@ -12,21 +12,16 @@
  * - Per-user rate limit on reset requests (max 3 per hour)
  * - Constant-time response for existent/non-existent emails
  *
- * Delivery of the reset link depends on the configured email transport:
- *   - Real transport (sendgrid/ses): the link is emailed out-of-band and the
- *     token is never exposed to the API caller.
- *   - No transport (EMAIL_PROVIDER=console, the default): there is no
- *     out-of-band channel, so the link is returned to the caller and shown
- *     on-screen, keeping password reset self-service. In this mode anyone who
- *     can name a registered email can obtain a working reset link — acceptable
- *     only for trusted/internal deployments. Configuring SendGrid/SES closes
- *     this automatically (the inline path is skipped once a transport exists).
+ * The reset link is only ever emailed. Without email (EMAIL_PROVIDER=console, the
+ * default) it is written to the server log instead, so that whoever runs the
+ * server can still get in, and the page tells the user to ask an administrator.
  */
 
 import { TRPCError } from "@trpc/server";
 import crypto, { randomUUID } from "crypto";
 
 import { env } from "@/env";
+import { getAppUrl } from "@/server/app-url";
 import { createTRPCRouter, publicProcedure, protectedProcedure } from "@/server/api/trpc";
 import { runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
 import { emailService } from "@/server/services/email.service";
@@ -62,18 +57,19 @@ export const passwordResetRouter = createTRPCRouter({
    *   are identical for existent, non-existent, and throttled users)
    * - Throttled to MAX_RESET_REQUESTS_PER_WINDOW per user per hour
    *
-   * Delivery: with a real email transport the link is emailed and never
-   * returned to the caller; with EMAIL_PROVIDER=console the link is returned
-   * inline so the page can display it (self-service without email). See the
-   * file header for the security trade-off of the inline path.
+   * The link is never returned to the caller; see the file header.
    */
   requestReset: publicProcedure
     .input(requestPasswordResetSchema)
     .mutation(async ({ ctx, input }) => {
       const startedAt = Date.now();
+      const emailConfigured = env.EMAIL_PROVIDER === "sendgrid" || env.EMAIL_PROVIDER === "ses";
       const genericResponse = {
         success: true,
-        message: "If an account exists with this email, a password reset link has been sent.",
+        emailConfigured,
+        message: emailConfigured
+          ? "If an account exists with this email, a password reset link has been sent."
+          : "This site cannot send email. Ask an administrator to set a new password for you.",
       };
 
       const equalizeTiming = async () => {
@@ -121,30 +117,21 @@ export const passwordResetRouter = createTRPCRouter({
         },
       });
 
-      // The reset-password page reads the token from this relative path.
-      const resetPath = `/reset-password?token=${token}`;
+      const resetUrl = `${getAppUrl()}/reset-password?token=${token}`;
 
-      // No email transport configured: there is no out-of-band channel, so
-      // return the link to the caller for on-screen self-service. This lets
-      // anyone who can name a registered email obtain a working reset link —
-      // see the file header. Switch EMAIL_PROVIDER to sendgrid/ses to deliver
-      // out-of-band instead; this inline branch is then never taken.
-      if (env.EMAIL_PROVIDER === "console") {
-        console.warn(
-          "[passwordReset] EMAIL_PROVIDER=console — returning reset link inline for on-screen self-service (configure SendGrid/SES to email it instead)"
-        );
+      if (!emailConfigured) {
+        console.warn(`[passwordReset] No email provider. Reset link for ${user.email}: ${resetUrl}`);
         await equalizeTiming();
-        return { ...genericResponse, resetUrl: resetPath };
+        return genericResponse;
       }
 
       // Real transport: email the link out-of-band, never expose the token.
       // Best-effort — a transport failure must not reveal that the account
       // exists, so we swallow errors and still return the generic response.
       try {
-        const base = env.AUTH_URL ?? "http://localhost:3000";
         await emailService.sendPasswordResetEmail({
           to: user.email ?? input.email,
-          resetUrl: `${base}${resetPath}`,
+          resetUrl,
         });
       } catch (error) {
         console.error("[passwordReset] Failed to send reset email:", error);
@@ -228,11 +215,12 @@ export const passwordResetRouter = createTRPCRouter({
         ctx.db.$transaction(async (tx) => {
           await tx.user.update({
             where: { id: resetToken.userId },
-            data: { hashedPassword },
+            data: { hashedPassword, passwordChangedAt: new Date() },
           });
 
-          await tx.passwordResetToken.update({
-            where: { id: resetToken.id },
+          // Any other link requested for this account stops working too.
+          await tx.passwordResetToken.updateMany({
+            where: { userId: resetToken.userId },
             data: { used: true },
           });
 
@@ -331,7 +319,7 @@ export const passwordResetRouter = createTRPCRouter({
         ctx.db.$transaction(async (tx) => {
           await tx.user.update({
             where: { id: user.id },
-            data: { hashedPassword },
+            data: { hashedPassword, passwordChangedAt: new Date() },
           });
 
           await tx.auditLog.create({

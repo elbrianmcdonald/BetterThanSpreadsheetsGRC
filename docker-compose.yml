@@ -32,6 +32,7 @@ services:
       - HOSTNAME_CONFIG_DIR=/app/hostname-config
     volumes:
       - app_uploads:/app/uploads
+      - app_backups:/app/backups
       - hostname_config:/app/hostname-config
     depends_on:
       postgres:
@@ -148,6 +149,8 @@ volumes:
   postgres_data:
     driver: local
   app_uploads:
+    driver: local
+  app_backups:
     driver: local
   clamav_data:
     driver: local

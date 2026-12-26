@@ -41,6 +41,7 @@ declare module "next-auth" {
     assignedFrameworks: string[];
     // Role Consolidation Epic 2: staff platform role
     platformRole?: UserRole | null;
+    passwordChangedAt?: number | null;
   }
 }
 
@@ -171,6 +172,7 @@ export const authConfig = {
         token.organizationId = user.organizationId;
         // Story 3.7: Include assigned frameworks for auditor role access control
         token.assignedFrameworks = user.assignedFrameworks ?? [];
+        token.passwordChangedAt = user.passwordChangedAt ?? null;
         return token;
       }
 
@@ -182,6 +184,9 @@ export const authConfig = {
         token.organizationId as string,
       );
       if (!access) return null;
+      // Sessions from before this was recorded have no value, like users whose
+      // password has not changed since.
+      if (access.passwordChangedAt !== (token.passwordChangedAt ?? null)) return null;
       Object.assign(token, access);
 
       // Multi-Tenancy Epic 1 (Story 1.3): the client calls `update({ organizationId })`

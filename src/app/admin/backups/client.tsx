@@ -9,8 +9,10 @@
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { format } from "date-fns";
 import {
   AlertTriangle,
+  CalendarClock,
   Download,
   Loader2,
   Upload,
@@ -38,7 +40,17 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-export function BackupsClient() {
+const formatSize = (bytes: number) => `${Math.max(0.1, bytes / 1024 / 1024).toFixed(1)} MB`;
+
+export function BackupsClient({
+  automaticBackups,
+  overdue,
+  enabled,
+}: {
+  automaticBackups: { name: string; size: number; createdAt: Date }[];
+  overdue: boolean;
+  enabled: boolean;
+}) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [isRestoring, setIsRestoring] = useState(false);
@@ -147,7 +159,7 @@ export function BackupsClient() {
             <CardDescription>
               Produces a <code className="text-xs">.tar.gz</code> archive containing a
               full Postgres dump plus all uploaded evidence files. The download is
-              generated on demand — no backup files are stored on the server.
+              generated on demand and is not kept on the server.
             </CardDescription>
           </CardHeader>
           <CardFooter>
@@ -165,6 +177,54 @@ export function BackupsClient() {
               )}
             </Button>
           </CardFooter>
+        </Card>
+
+        {/* Automatic */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CalendarClock className="h-[17px] w-[17px] text-primary" />
+              Automatic backups
+            </CardTitle>
+            <CardDescription>
+              Made every Saturday; the last 4 are kept. They are stored on this server, so download
+              a copy now and then in case the server itself is lost.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {!enabled ? (
+              <p className="text-sm text-warning">
+                Off, because background jobs are disabled (WORKER_ENABLED=false).
+              </p>
+            ) : (
+              overdue && (
+                <p className="text-sm text-warning">
+                  The latest backup is missing. The app tries again every hour; the server log shows
+                  what went wrong.
+                </p>
+              )
+            )}
+            {automaticBackups.length > 0 && (
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {automaticBackups.map((backup) => (
+                  <li key={backup.name} className="flex items-center gap-4 px-3 py-2 text-sm">
+                    <span suppressHydrationWarning>
+                      {format(backup.createdAt, "EEEE, MMM d, yyyy, h:mm a")}
+                    </span>
+                    <span className="ml-auto text-muted-foreground tabular-nums">
+                      {formatSize(backup.size)}
+                    </span>
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={`/api/admin/backup?file=${encodeURIComponent(backup.name)}`} download>
+                        <Download className="mr-2 h-4 w-4" />
+                        Download
+                      </a>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
         </Card>
 
         {/* Restore */}

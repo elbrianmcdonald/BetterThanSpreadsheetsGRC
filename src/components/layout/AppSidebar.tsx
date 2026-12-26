@@ -41,9 +41,13 @@ import {
   Settings,
   Server,
   ScrollText,
+  CalendarClock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CompanySwitcher } from "@/components/layout/CompanySwitcher";
+import { countLabel, useNotifications } from "@/components/layout/NotificationBell";
+
+const REVIEW_QUEUE_HREF = "/risks/review-queue";
 
 interface NavItem {
   href: string;
@@ -184,7 +188,7 @@ const NAV_SECTIONS: NavSection[] = [
         icon: <ClipboardList className="h-4 w-4" />,
       },
       {
-        href: "/risks/review-queue",
+        href: REVIEW_QUEUE_HREF,
         label: "Review Queue",
         icon: <BookCheck className="h-4 w-4" />,
         roles: APPROVE_ROLES,
@@ -327,6 +331,12 @@ const NAV_SECTIONS: NavSection[] = [
         roles: [UserRole.ADMINISTRATOR],
       },
       {
+        href: "/admin/due-dates",
+        label: "SLAs & Due Dates",
+        icon: <CalendarClock className="h-4 w-4" />,
+        roles: [UserRole.ADMINISTRATOR],
+      },
+      {
         href: "/admin/backups",
         label: "Backups",
         icon: <Database className="h-4 w-4" />,
@@ -370,10 +380,21 @@ const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
+function WaitingCount({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span className="ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-full bg-primary px-1.5 text-[10.5px] font-bold text-primary-foreground tabular-nums">
+      {countLabel(count)}
+      <span className="sr-only"> waiting for review</span>
+    </span>
+  );
+}
+
 export function AppSidebar() {
   const pathname = usePathname();
   const { data: session } = useSession();
   const userRole = session?.user?.role as UserRole | undefined;
+  const risksToReview = useNotifications().data?.risksToReview ?? 0;
 
   // Track which sections are expanded
   const [expandedSections, setExpandedSections] = useState<Set<string>>(() => {
@@ -495,6 +516,8 @@ export function AppSidebar() {
         {visibleSections.map((section) => {
           const isExpanded = expandedSections.has(section.id);
           const hasActiveItem = section.items.some((item) => isActive(item.href));
+          const showCountOnHeader =
+            !isExpanded && section.items.some((item) => item.href === REVIEW_QUEUE_HREF);
 
           return (
             <div key={section.id} className="mt-0.5">
@@ -517,9 +540,11 @@ export function AppSidebar() {
                   {section.icon}
                 </span>
                 <span>{section.label}</span>
+                {showCountOnHeader && <WaitingCount count={risksToReview} />}
                 <ChevronRight
                   className={cn(
-                    "ml-auto h-3.5 w-3.5 text-muted-foreground/70 transition-transform",
+                    "h-3.5 w-3.5 text-muted-foreground/70 transition-transform",
+                    !(showCountOnHeader && risksToReview > 0) && "ml-auto",
                     isExpanded && "rotate-90"
                   )}
                   strokeWidth={2}
@@ -562,6 +587,7 @@ export function AppSidebar() {
                             <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-sidebar-primary" />
                           )}
                           <span>{item.label}</span>
+                          {item.href === REVIEW_QUEUE_HREF && <WaitingCount count={risksToReview} />}
                         </Link>
                       </div>
                     );

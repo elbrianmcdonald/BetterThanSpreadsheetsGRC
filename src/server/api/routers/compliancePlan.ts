@@ -5,6 +5,8 @@
  * gated to compliance-capable roles; reads are available to any org member.
  */
 
+import { daysFromNow } from "@/lib/sla-settings";
+import { getSlaSettings } from "@/server/services/sla-settings.service";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import {
@@ -503,7 +505,7 @@ export const compliancePlanRouter = createTRPCRouter({
       z.object({
         itemId: z.string().min(1),
         recipientUserId: z.string().min(1),
-        dueDate: z.date(),
+        dueDate: z.date().optional(),
         instructions: z.string().min(1).max(5000),
       }),
     )
@@ -516,7 +518,9 @@ export const compliancePlanRouter = createTRPCRouter({
           organizationId: ctx.organizationId!,
           recipientUserId: input.recipientUserId,
           requestedById: ctx.session!.user.id,
-          dueDate: input.dueDate,
+          dueDate:
+            input.dueDate ??
+            daysFromNow((await getSlaSettings(ctx.db, ctx.organizationId!)).planEvidenceRequestDays),
           instructions: input.instructions,
         },
       });

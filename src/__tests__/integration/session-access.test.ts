@@ -173,3 +173,64 @@ it("gives the same reason for a wrong password as for an unknown email, then loc
     await expect(signIn(email)).rejects.toMatchObject({ code: "locked" });
   }
 });
+
+describe("changing a password", () => {
+  const NEW_PASSWORD = "Another-Horse-10";
+  const publicApi = () => appRouter.createCaller({ db, session: null, headers: new Headers() } as never);
+  const callerFor = (user: { id: string; email: string }) =>
+    appRouter.createCaller({
+      db,
+      session: {
+        user: { ...user, name: null, image: null, role: "ANALYST", platformRole: "ANALYST", organizationId: orgA, assignedFrameworks: [] },
+        expires: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+      organizationId: orgA,
+      headers: new Headers(),
+    });
+
+  const expectOtherSessionsEnded = async (user: Awaited<ReturnType<typeof createUser>>) => {
+    expect(await callJwt(user.token)).toBeNull();
+    const { passwordChangedAt } = await signIn(user.email, NEW_PASSWORD);
+    expect(await callJwt({ ...user.token, passwordChangedAt })).toMatchObject({ id: user.id });
+  };
+
+  it("ends the user's open sessions when they change it", async () => {
+    const user = await createUser("ANALYST");
+    expect(await callJwt(user.token)).toMatchObject({ id: user.id });
+    await callerFor(user).passwordReset.changePassword({
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    await expectOtherSessionsEnded(user);
+  });
+
+  it("ends the user's open sessions when an administrator changes it", async () => {
+    const user = await createUser("ANALYST");
+    await admin().user.updateUser({ id: user.id, newPassword: NEW_PASSWORD });
+    await expectOtherSessionsEnded(user);
+  });
+
+  it("never returns a reset link; every link stops working once one is used", async () => {
+    const user = await createUser("ANALYST");
+    const log = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const reply = await publicApi().passwordReset.requestReset({ email: user.email });
+    await publicApi().passwordReset.requestReset({ email: user.email });
+    const logged = log.mock.calls.flat().join("\n");
+    log.mockRestore();
+
+    const tokens = await rawPrisma.passwordResetToken.findMany({ where: { userId: user.id } });
+    expect(tokens).toHaveLength(2);
+    expect(JSON.stringify(reply)).not.toContain("reset-password");
+    for (const { token } of tokens) {
+      expect(JSON.stringify(reply)).not.toContain(token);
+      expect(logged).toContain(token); // for whoever runs the server
+    }
+    expect(await publicApi().passwordReset.requestReset({ email: "nobody@x.test" })).toEqual(reply);
+
+    await publicApi().passwordReset.resetPassword({ token: tokens[0]!.token, newPassword: NEW_PASSWORD });
+    await expectOtherSessionsEnded(user);
+    await expect(
+      publicApi().passwordReset.resetPassword({ token: tokens[1]!.token, newPassword: PASSWORD })
+    ).rejects.toThrow("already been used");
+  });
+});

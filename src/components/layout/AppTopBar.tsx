@@ -8,10 +8,9 @@
  */
 
 import { useSession } from "next-auth/react";
-import { Bell } from "lucide-react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
-import { Button } from "@/components/ui/button";
 import { AppBreadcrumb, type BreadcrumbItem } from "./AppBreadcrumb";
+import { NotificationBell } from "./NotificationBell";
 
 interface AppTopBarProps {
   breadcrumbs?: BreadcrumbItem[];
@@ -27,13 +26,7 @@ export function AppTopBar({ breadcrumbs = [] }: AppTopBarProps) {
 
       {/* Right side actions */}
       <div className="ml-auto flex items-center gap-4">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground/70 hover:text-foreground"
-        >
-          <Bell className="h-[17px] w-[17px]" />
-        </Button>
+        {session?.user && <NotificationBell />}
 
         {session?.user && (
           <div className="flex items-center gap-4">

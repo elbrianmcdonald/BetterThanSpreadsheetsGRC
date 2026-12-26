@@ -8,9 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Security
 - **Access changes apply immediately.** Changing a role, removing a company member or deleting a user now takes effect on their next request instead of when their session expires (up to 24 hours).
 - **Removing a member from a company really removes access.** Someone with no staff role and no company membership can no longer sign in; before, they kept read-only access to their original company. Add them under Company Members to give it back.
+- **"Forgot password" no longer shows a reset link on screen.** Without an email provider (the default), anyone who typed a registered email address got a working link. The page now says to ask an administrator; the link goes to the server log only.
+- **Changing a password signs out every other device**, whether the user, an administrator or a reset link changed it.
+- **Dependencies updated** to versions without known vulnerabilities where one exists without a breaking change, including Next.js, Auth.js and the spreadsheet library (kept in `vendor/`, because its fixed version is not published on npm).
 - **SLA statistics need the cron secret.** `GET /api/cron/finding-sla-breach` and `GET /api/cron/treatment-sla-breach` answered anyone.
 
 ### Added
+- **Notifications under the bell**: risks waiting for review (Managers and Administrators), treatments due within 3 days or overdue, your assignments due within a week, and a missed weekly backup. Nothing is emailed. The number of waiting risks also shows next to **Review Queue** in the sidebar.
+- **SLAs and due dates are configurable** per company under Administration → SLAs & Due Dates (administrators only): treatment and finding SLAs by severity, default due dates for assessments, returned risks and evidence requests, reassessment and vendor review intervals, and early-warning windows. The defaults are the values used before. A change affects new due dates only.
+- **Findings can get a due date from their severity.** Off until an administrator sets the days. A finding raised in a risk assessment gets its date when the assessment is approved. The finding page shows the date and SLA status.
+- **Automatic backups** every Saturday, with the last 4 kept and downloadable under Administration → Backups. Docker Compose stores them in the new `app_backups` volume.
+- **SLA checks run by themselves** when the app starts and daily, without an outside scheduler and without email. If you already call the treatment cron endpoint and rely on its emails, see "Scheduling cron jobs" in INSTALL.md.
 - **Disable a user** (Administration → User Management): signs them out and blocks sign-in, and keeps their records. They can be enabled again.
 - **Review Queue** (Risk → Review Queue, Managers and Administrators): approve a risk, or return it with notes. The risk page shows the same actions, and lets the analyst submit a returned risk again.
 - **Bridge to Compliance Plan (POA&M)** — a named, owner-assigned Plan-of-Action-and-Milestones surface under **Compliance → Compliance Plans** (`/compliance/plans`) that bridges assessment gaps to tracked remediation.
@@ -83,6 +91,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Tenant filter fails closed.** Reads of organization-scoped data without an organization context are rejected, and the `OrThrow` / `AndReturn` query variants, which previously skipped the filter, are now filtered. Cross-organization reads must opt in with `runAsSystem()`.
 
 ### Fixed
+- **Treatment deadlines follow the risk's severity.** The treatment page compared "HIGH" with "High", never found the SLA on the risk matrix, and gave every treatment 30 days. The server now works out the deadline from the risk's scored severity.
+- **Accepted risks no longer get a treatment deadline**, so they cannot show up as overdue.
 - **Failed sign-ins say what went wrong** (wrong email or password, too many attempts, or a disabled account) instead of "Configuration".
 - **A failed restore no longer loses your data.** The current database and files are kept until the backup has loaded and been upgraded to this version, and are put back if anything fails. Incomplete or empty backups are refused.
 - **Restored evidence files can be opened.** In Docker they were put in `uploads/uploads`, where the app could not find them.
