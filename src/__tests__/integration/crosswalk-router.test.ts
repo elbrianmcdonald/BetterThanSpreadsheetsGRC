@@ -12,7 +12,7 @@
  * @see docs/sprint-artifacts/25-2-any-framework-crosswalk.md
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole, FrameworkMappingType, StandardMappingType } from "@prisma/client";
@@ -375,7 +375,7 @@ describe("crosswalk workbench procedures - Story 25.3", () => {
       }
     });
 
-    const tgtControls = await db.control.findMany({
+    const tgtControls = await rawPrisma.control.findMany({
       where: { frameworkId: tgtFwId },
       select: { id: true, controlId: true },
       orderBy: { controlId: "asc" },
@@ -487,7 +487,7 @@ describe("crosswalk workbench procedures - Story 25.3", () => {
 
     // Fire-and-forget audit — wait before querying.
     await new Promise((r) => setTimeout(r, 400));
-    const actions = await db.auditLog.findMany({
+    const actions = await rawPrisma.auditLog.findMany({
       where: { organizationId: org.id, entityType: "FrameworkControlMapping" },
       select: { action: true },
     });
@@ -690,7 +690,7 @@ describe("crosswalk org-control procedures - Story 25.4", () => {
     expect(after.find((x) => x.id === m.id)).toBeUndefined();
 
     await new Promise((r) => setTimeout(r, 400));
-    const actions = await db.auditLog.findMany({
+    const actions = await rawPrisma.auditLog.findMany({
       where: { organizationId: org.id, entityType: "OrgControlFrameworkMapping" },
       select: { action: true },
     });

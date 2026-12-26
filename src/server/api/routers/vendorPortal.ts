@@ -23,6 +23,7 @@ import {
   createTRPCRouter,
   publicProcedure,
 } from "@/server/api/trpc";
+import { runAsSystem } from "@/server/db/middleware/organization-filter";
 import { enqueueEmail } from "@/server/services/emailQueue.service";
 import { renderQuestionnaireResponseEmail } from "@/server/email/templates";
 
@@ -167,7 +168,9 @@ export const vendorPortalRouter = createTRPCRouter({
       const questionnaire = await validateAndGetQuestionnaire(ctx.db, input.token);
 
       // Get template with all sections/questions/choices
-      const template = await ctx.db.questionnaireTemplate.findUnique({
+      // The access token authorizes this template. It may be a system template
+      // with no organization, so it can't be read through the org filter.
+      const template = await runAsSystem(() => ctx.db.questionnaireTemplate.findUnique({
         where: { id: questionnaire.templateId },
         include: {
           sections: {
@@ -184,7 +187,7 @@ export const vendorPortalRouter = createTRPCRouter({
             },
           },
         },
-      });
+      }));
 
       if (!template) {
         throw new TRPCError({
@@ -376,7 +379,9 @@ export const vendorPortalRouter = createTRPCRouter({
       );
 
       // Get all required questions
-      const template = await ctx.db.questionnaireTemplate.findUnique({
+      // The access token authorizes this template. It may be a system template
+      // with no organization, so it can't be read through the org filter.
+      const template = await runAsSystem(() => ctx.db.questionnaireTemplate.findUnique({
         where: { id: questionnaire.templateId },
         include: {
           sections: {
@@ -387,7 +392,7 @@ export const vendorPortalRouter = createTRPCRouter({
             },
           },
         },
-      });
+      }));
 
       if (!template) {
         throw new TRPCError({

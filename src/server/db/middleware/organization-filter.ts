@@ -17,11 +17,38 @@ import type { PrismaClient } from "@prisma/client";
 import { AsyncLocalStorage } from "async_hooks";
 
 /**
+ * Marker stored instead of an organization ID while inside runAsSystem().
+ */
+const SYSTEM = Symbol("system-context");
+
+/**
  * AsyncLocalStorage for organization context
  * Allows organization_id to be available throughout async call chain
  * without explicitly passing it through every function
  */
-const organizationContext = new AsyncLocalStorage<string>();
+const organizationContext = new AsyncLocalStorage<string | typeof SYSTEM>();
+
+/**
+ * Run a function in a context, making sure any query it returns also runs there.
+ *
+ * Prisma queries are lazy: `() => db.risk.findMany()` returns a promise-like
+ * object that only executes once `.then()` is called. If the caller does that
+ * with `await`, it happens after AsyncLocalStorage.run() has returned and the
+ * context is gone. Calling `.then()` here starts the query inside the context.
+ */
+function runInContext<T>(store: string | typeof SYSTEM, fn: () => T): T {
+  return organizationContext.run(store, () => {
+    const result = fn();
+    if (
+      result !== null &&
+      typeof result === "object" &&
+      typeof (result as { then?: unknown }).then === "function"
+    ) {
+      return (result as unknown as Promise<unknown>).then((v) => v) as T;
+    }
+    return result;
+  });
+}
 
 /**
  * Set organization context for current async scope
@@ -66,7 +93,32 @@ export function runWithOrganizationContext<T>(
   organizationId: string,
   fn: () => T,
 ): T {
-  return organizationContext.run(organizationId, fn);
+  return runInContext(organizationId, fn);
+}
+
+/**
+ * Run a function that may READ across all organizations.
+ *
+ * Reads outside an organization context are rejected, so code that genuinely
+ * spans tenants (scheduled jobs, token-authenticated public endpoints) has to
+ * say so by using this function. Never call it with input that has not been
+ * authorized by other means.
+ *
+ * Writes to organization-scoped models are still rejected: switch to
+ * runWithOrganizationContext(row.organizationId, ...) for those.
+ *
+ * @example
+ * ```typescript
+ * const overdue = await runAsSystem(() => db.finding.findMany({ where }));
+ * for (const f of overdue) {
+ *   await runWithOrganizationContext(f.organizationId, () =>
+ *     db.finding.update({ where: { id: f.id }, data }),
+ *   );
+ * }
+ * ```
+ */
+export function runAsSystem<T>(fn: () => T): T {
+  return runInContext(SYSTEM, fn);
 }
 
 /**
@@ -103,7 +155,13 @@ export function clearOrganizationContext(): void {
  * ```
  */
 export function getOrganizationContext(): string | null {
-  return organizationContext.getStore() ?? null;
+  const store = organizationContext.getStore();
+  return typeof store === "string" ? store : null;
+}
+
+/** Whether the current async scope is inside runAsSystem(). */
+function isSystemContext(): boolean {
+  return organizationContext.getStore() === SYSTEM;
 }
 
 /**
@@ -245,7 +303,8 @@ const ALLOWLIST_TABLES = new Set([
  * 1. Read queries (findMany, findUnique, etc.) → Add organizationId to WHERE clause
  * 2. Write queries (create, update, delete) → Add/validate organizationId
  * 3. Allowlisted tables → Skip organization filtering
- * 4. Missing organization context → Throw error for protected operations
+ * 4. Missing organization context → Throw error (reads may opt out via runAsSystem)
+ * 5. Operations this extension does not know → Throw error
  *
  * @param prisma - The Prisma Client instance to extend
  * @returns Extended Prisma Client with organization filtering
@@ -276,22 +335,32 @@ export function organizationFilterMiddleware<T extends PrismaClient>(
           // Handle read operations
           if (
             operation === "findUnique" ||
+            operation === "findUniqueOrThrow" ||
             operation === "findFirst" ||
+            operation === "findFirstOrThrow" ||
             operation === "findMany" ||
             operation === "count" ||
             operation === "aggregate" ||
             operation === "groupBy"
           ) {
-            return handleReadQuery(args, query, orgId);
+            return handleReadQuery(args, query, orgId, model);
           }
 
           // Handle create operations
-          if (operation === "create" || operation === "createMany") {
+          if (
+            operation === "create" ||
+            operation === "createMany" ||
+            operation === "createManyAndReturn"
+          ) {
             return handleCreate(args, query, orgId, model);
           }
 
           // Handle update operations
-          if (operation === "update" || operation === "updateMany") {
+          if (
+            operation === "update" ||
+            operation === "updateMany" ||
+            operation === "updateManyAndReturn"
+          ) {
             return handleUpdate(args, query, orgId, model);
           }
 
@@ -305,8 +374,11 @@ export function organizationFilterMiddleware<T extends PrismaClient>(
             return handleUpsert(args, query, orgId, model);
           }
 
-          // All other operations pass through unchanged
-          return query(args);
+          // Fail closed: an operation we don't know how to filter must not run,
+          // otherwise a new Prisma method would silently bypass tenant isolation.
+          throw new Error(
+            `Operation ${operation as string} on ${model} is not supported by the organization filter`,
+          );
         },
       },
     },
@@ -322,17 +394,24 @@ export function organizationFilterMiddleware<T extends PrismaClient>(
  * @param args - Query arguments
  * @param query - Query execution function
  * @param orgId - Current organization ID from context (or null)
+ * @param model - Model name
  * @returns Query results filtered by organization
+ * @throws Error if there is no organization context and no runAsSystem() scope
  */
 function handleReadQuery(
   args: any,
   query: (args: any) => Promise<any>,
   orgId: string | null,
+  model: string,
 ): Promise<any> {
-  // If no organization context, allow query (for system operations)
-  // This enables initial setup queries and system admin operations
   if (!orgId) {
-    return query(args);
+    if (isSystemContext()) {
+      return query(args);
+    }
+    throw new Error(
+      `Organization context required for reading ${model}. ` +
+        `Use runWithOrganizationContext(), or runAsSystem() for a deliberate cross-organization read.`,
+    );
   }
 
   // Inject organization filter into WHERE clause

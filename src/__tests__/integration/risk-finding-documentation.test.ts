@@ -12,7 +12,7 @@
  * @see Story 4.3: Risk Finding Documentation
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole, Severity, RiskFindingSource } from "@prisma/client";
@@ -390,7 +390,7 @@ SELECT * FROM users WHERE id = '\${userInput}'
       // Give the async audit log time to complete
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityType: "Risk",
           entityId: testRiskId,

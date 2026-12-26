@@ -16,7 +16,7 @@
 
 import { type UserRole } from "@prisma/client";
 import { randomUUID } from "crypto";
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 
 // Test data IDs (used for cleanup)
@@ -330,7 +330,7 @@ describe("Evidence Audit Trail (Story 3.9)", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       // Check audit log was created
-      const auditLogs = await db.auditLog.findMany({
+      const auditLogs = await rawPrisma.auditLog.findMany({
         where: {
           entityId: testEvidenceId,
           action: "VIEW_EVIDENCE",
@@ -355,7 +355,7 @@ describe("Evidence Audit Trail (Story 3.9)", () => {
       });
 
       // Check audit log was created
-      const auditLogs = await db.auditLog.findMany({
+      const auditLogs = await rawPrisma.auditLog.findMany({
         where: {
           entityId: testEvidenceId,
           action: "UPDATE_EVIDENCE",
@@ -380,7 +380,7 @@ describe("Evidence Audit Trail (Story 3.9)", () => {
       await caller.evidence.delete({ id: testEvidenceId });
 
       // Check audit log was created
-      const auditLogs = await db.auditLog.findMany({
+      const auditLogs = await rawPrisma.auditLog.findMany({
         where: {
           entityId: testEvidenceId,
           action: "DELETE_EVIDENCE",
@@ -413,7 +413,7 @@ describe("Evidence Audit Trail (Story 3.9)", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       // Check all audit logs have required fields
-      const auditLogs = await db.auditLog.findMany({
+      const auditLogs = await rawPrisma.auditLog.findMany({
         where: { entityId: testEvidenceId },
       });
 

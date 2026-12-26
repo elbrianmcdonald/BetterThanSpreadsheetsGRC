@@ -5,7 +5,7 @@
  * owner + progress + overdue counts (1.2). Role-gated to compliance-capable roles.
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole } from "@prisma/client";
@@ -86,7 +86,7 @@ describe("Compliance Plan — Epic 1 Stories 1.1/1.2", () => {
   it("archives a plan (FR4)", async () => {
     const plan = await createCaller(admin).compliancePlan.create({ name: "To Archive" });
     await createCaller(admin).compliancePlan.archive({ id: plan.id });
-    const row = await db.compliancePlan.findUnique({ where: { id: plan.id }, select: { status: true } });
+    const row = await rawPrisma.compliancePlan.findUnique({ where: { id: plan.id }, select: { status: true } });
     expect(row?.status).toBe("ARCHIVED");
   });
 

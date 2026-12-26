@@ -9,7 +9,7 @@
  * - the guard does not fire for non-vendor creates
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole, Severity, FindingSource, QuestionType } from "@prisma/client";
@@ -207,7 +207,7 @@ describe("finding.create with questionnaireResponseId", () => {
       }),
     );
 
-    const row = await db.finding.findUnique({
+    const row = await rawPrisma.finding.findUnique({
       where: { id: finding.id },
       select: { vendorId: true, vendorAssessmentId: true, questionnaireResponseId: true },
     });
@@ -265,7 +265,7 @@ describe("finding.create with questionnaireResponseId", () => {
     );
 
     expect(first.id).not.toEqual(second.id);
-    const rows = await db.finding.findMany({
+    const rows = await rawPrisma.finding.findMany({
       where: { id: { in: [first.id, second.id] } },
       select: { questionnaireResponseId: true, vendorId: true },
     });

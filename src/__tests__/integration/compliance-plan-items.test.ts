@@ -7,7 +7,7 @@
  * item through its status lifecycle / edit / remove.
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole } from "@prisma/client";
@@ -141,7 +141,7 @@ describe("Compliance Plan Items — Epic 1 Stories 1.3/1.4", () => {
     expect(updated.notes).toBe("working on it");
 
     await createCaller(admin).compliancePlan.removeItem({ id: item.id });
-    const gone = await db.compliancePlanItem.findUnique({ where: { id: item.id } });
+    const gone = await rawPrisma.compliancePlanItem.findUnique({ where: { id: item.id } });
     expect(gone).toBeNull();
   });
 

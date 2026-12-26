@@ -223,8 +223,29 @@ The middleware adds minimal overhead (<5ms per query) due to:
 Error: Organization context required for creating Risk
 ```
 
-**Cause**: Query executed outside `organizationProcedure`
-**Fix**: Use `organizationProcedure` instead of `protectedProcedure` or `publicProcedure`
+**Cause**: Query executed outside `organizationProcedure`. Reads fail the same way as writes.
+**Fix**: Use `organizationProcedure` instead of `protectedProcedure` or `publicProcedure`.
+Outside tRPC, use `runWithOrganizationContext(organizationId, fn)`.
+
+### Jobs and Public Endpoints That Span Organizations
+
+Use `runAsSystem()` to read across organizations, then switch to each row's
+organization to write. Writes inside `runAsSystem()` are rejected.
+
+```typescript
+const overdue = await runAsSystem(() => db.finding.findMany({ where }));
+
+for (const finding of overdue) {
+  await runWithOrganizationContext(finding.organizationId, () =>
+    db.finding.update({ where: { id: finding.id }, data })
+  );
+}
+```
+
+### Operation Not Supported by the Organization Filter
+
+The filter rejects Prisma operations it does not recognize. When a Prisma upgrade
+adds one, handle it in `organization-filter.ts` rather than passing it through.
 
 ### Cross-Organization Access Returns NOT_FOUND
 

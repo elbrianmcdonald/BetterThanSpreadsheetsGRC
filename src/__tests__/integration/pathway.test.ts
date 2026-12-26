@@ -20,7 +20,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { randomUUID } from "crypto";
 import {
   UserRole,
@@ -311,7 +311,7 @@ describe("Pathway router - Epic 19", () => {
       findingId: finding.id,
     });
 
-    expect((await db.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(true);
+    expect((await rawPrisma.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(true);
 
     const loaded = await caller.pathway.getById({ id: pathway.id });
     expect(loaded.steps[0]!.id).toBe(step.id);
@@ -335,7 +335,7 @@ describe("Pathway router - Epic 19", () => {
       riskId: risk.id,
     });
 
-    expect((await db.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(true);
+    expect((await rawPrisma.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(true);
 
     const loaded = await caller.pathway.getById({ id: pathway.id });
     expect(loaded.steps[0]!.risk?.id).toBe(risk.id);
@@ -361,8 +361,8 @@ describe("Pathway router - Epic 19", () => {
     });
 
     // Both members are flagged toxic and surfaced on the step's members join.
-    expect((await db.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(true);
-    expect((await db.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(true);
+    expect((await rawPrisma.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(true);
+    expect((await rawPrisma.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(true);
 
     const loaded = await caller.pathway.getById({ id: pathway.id });
     const kinds = (loaded.steps[0]!.members ?? [])
@@ -392,15 +392,15 @@ describe("Pathway router - Epic 19", () => {
     // Both pathways reference the same finding.
     expect((await caller.pathway.getById({ id: p1.id })).steps[0]!.finding?.id).toBe(finding.id);
     expect((await caller.pathway.getById({ id: p2.id })).steps[0]!.finding?.id).toBe(finding.id);
-    expect((await db.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(true);
+    expect((await rawPrisma.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(true);
 
     // Removing the step in p1 leaves it toxic (still referenced by p2).
     await caller.pathway.removeStep({ id: s1.id });
-    expect((await db.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(true);
+    expect((await rawPrisma.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(true);
 
     // Deleting p2 finally orphans the finding → isToxic reset.
     await caller.pathway.remove({ id: p2.id });
-    expect((await db.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(false);
+    expect((await rawPrisma.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(false);
   });
 
   it("removeStep re-sequences order and resets isToxic on the released finding", async () => {
@@ -424,7 +424,7 @@ describe("Pathway router - Epic 19", () => {
     // Contiguous re-sequence: 1, 2 (no gap left by removing the middle step).
     expect(loaded.steps.map((s) => s.order)).toEqual([1, 2]);
     expect(loaded.steps[0]!.id).toBe(s1.id);
-    expect((await db.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(false);
+    expect((await rawPrisma.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(false);
   });
 
   it("remove deletes the pathway (cascade steps) and resets isToxic on finding + risk", async () => {
@@ -443,8 +443,8 @@ describe("Pathway router - Epic 19", () => {
 
     const steps = await db.pathwayStep.findMany({ where: { pathwayId: pathway.id } });
     expect(steps).toHaveLength(0);
-    expect((await db.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(false);
-    expect((await db.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(false);
+    expect((await rawPrisma.finding.findUnique({ where: { id: finding.id } }))?.isToxic).toBe(false);
+    expect((await rawPrisma.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(false);
   });
 
   it("linkMember / unlinkMember manage a step's member + isToxic", async () => {
@@ -459,10 +459,10 @@ describe("Pathway router - Epic 19", () => {
     const risk = await seedRisk(orgA.id, userA.id, `RSK-LINK-${Date.now()}`);
 
     await caller.pathway.linkMember({ stepId: step.id, riskId: risk.id });
-    expect((await db.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(true);
+    expect((await rawPrisma.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(true);
 
     await caller.pathway.unlinkMember({ stepId: step.id });
-    expect((await db.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(false);
+    expect((await rawPrisma.risk.findUnique({ where: { id: risk.id } }))?.isToxic).toBe(false);
   });
 
   it("listByAssessment returns multiple pathways for the same assessment", async () => {

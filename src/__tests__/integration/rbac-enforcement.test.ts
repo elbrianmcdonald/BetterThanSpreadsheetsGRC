@@ -16,7 +16,7 @@
 import { type UserRole } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { TRPCError } from "@trpc/server";
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 
 // Test data
@@ -250,7 +250,7 @@ describe("RBAC Enforcement", () => {
       const caller = createCaller(analystA);
 
       // Get initial audit log count
-      const initialLogs = await db.auditLog.count({
+      const initialLogs = await rawPrisma.auditLog.count({
         where: {
           userId: analystA.id,
           action: "AUTHORIZATION_FAILED",
@@ -270,7 +270,7 @@ describe("RBAC Enforcement", () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
 
       // Verify audit log was created
-      const finalLogs = await db.auditLog.count({
+      const finalLogs = await rawPrisma.auditLog.count({
         where: {
           userId: analystA.id,
           action: "AUTHORIZATION_FAILED",
@@ -280,7 +280,7 @@ describe("RBAC Enforcement", () => {
       expect(finalLogs).toBeGreaterThan(initialLogs);
 
       // Verify audit log details
-      const latestLog = await db.auditLog.findFirst({
+      const latestLog = await rawPrisma.auditLog.findFirst({
         where: {
           userId: analystA.id,
           action: "AUTHORIZATION_FAILED",

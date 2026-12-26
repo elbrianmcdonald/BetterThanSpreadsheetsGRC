@@ -5,7 +5,7 @@
  * - parity report: legacy score vs. effective, classified exceptions, gate
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { randomUUID } from "crypto";
 import { Severity, Prisma } from "@prisma/client";
 import { runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
@@ -83,7 +83,7 @@ describe("Story 23.2: manual-init repair", () => {
     const result = await repairManualScoreInit(db, { organizationId: testOrg.id });
     expect(result.repairedRiskIds).toContain(riskId);
 
-    const risk = await db.risk.findUnique({
+    const risk = await rawPrisma.risk.findUnique({
       where: { id: riskId },
       select: {
         useManualScore: true,
@@ -112,7 +112,7 @@ describe("Story 23.2: manual-init repair", () => {
 
     await repairManualScoreInit(db, { organizationId: testOrg.id });
 
-    const risk = await db.risk.findUnique({
+    const risk = await rawPrisma.risk.findUnique({
       where: { id: riskId },
       select: { manualScore: true, manualScoreLabel: true, effectiveScore: true },
     });
@@ -137,7 +137,7 @@ describe("Story 23.2: manual-init repair", () => {
     const result = await repairManualScoreInit(db, { organizationId: testOrg.id });
     expect(result.repairedRiskIds).not.toContain(riskId);
 
-    const risk = await db.risk.findUnique({
+    const risk = await rawPrisma.risk.findUnique({
       where: { id: riskId },
       select: { useManualScore: true, effectiveScore: true, effectiveScoreSource: true },
     });
@@ -194,7 +194,7 @@ describe("Story 23.2: manual-init repair", () => {
     const result = await repairManualScoreInit(db, { organizationId: testOrg.id });
     expect(result.repairedRiskIds).not.toContain(riskId);
 
-    const row = await db.risk.findUnique({
+    const row = await rawPrisma.risk.findUnique({
       where: { id: riskId },
       select: { useManualScore: true, manualScore: true, effectiveScore: true },
     });

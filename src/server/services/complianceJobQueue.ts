@@ -15,6 +15,7 @@
  */
 
 import type { PrismaClient } from "@prisma/client";
+import { runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
 import { refreshFrameworkCoverage } from "./complianceCalculator";
 import { JobType, JobPriority, addJobHistory, type JobHistoryEntry } from "../workers/jobTypes";
 
@@ -172,7 +173,11 @@ async function processNextJob(): Promise<void> {
     const { db } = await import("@/server/db");
 
     // AC15: Process job (should complete within 5 seconds per AC15)
-    await refreshFrameworkCoverage(job.frameworkId, job.organizationId, db);
+    // Use the job's own organization: this can be running in the async context of
+    // whichever request finished last, which may belong to another organization.
+    await runWithOrganizationContext(job.organizationId, () =>
+      refreshFrameworkCoverage(job.frameworkId, job.organizationId, db)
+    );
 
     const durationMs = Date.now() - startTime;
     console.log(

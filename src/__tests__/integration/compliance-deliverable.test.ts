@@ -220,7 +220,9 @@ describe("Compliance Deliverable data service (AC8, AC11, AC19)", () => {
   });
 
   it("returns mapped controls grouped by family with stored headline score (AC16)", async () => {
-    const data = await getComplianceDeliverableData(orgA.id, db, assessmentA.id);
+    const data = await runWithOrganizationContext(orgA.id, () =>
+        getComplianceDeliverableData(orgA.id, db, assessmentA.id)
+      );
     expect(data).not.toBeNull();
     expect(data!.title).toBe("Deliverable Test Assessment");
     expect(data!.framework).toBe("Deliverable Test Framework");
@@ -236,7 +238,9 @@ describe("Compliance Deliverable data service (AC8, AC11, AC19)", () => {
   });
 
   it("gap register includes only PARTIALLY_COMPLIANT + NON_COMPLIANT, NON_COMPLIANT first (AC8, AC11)", async () => {
-    const data = await getComplianceDeliverableData(orgA.id, db, assessmentA.id);
+    const data = await runWithOrganizationContext(orgA.id, () =>
+        getComplianceDeliverableData(orgA.id, db, assessmentA.id)
+      );
     const gaps = data!.gaps;
 
     // COMPLIANT (AC-10) is excluded; 3 gaps remain.
@@ -251,7 +255,9 @@ describe("Compliance Deliverable data service (AC8, AC11, AC19)", () => {
   });
 
   it("isolates orgs — org B gets null for org A's assessment (AC19)", async () => {
-    const data = await getComplianceDeliverableData(orgB.id, db, assessmentA.id);
+    const data = await runWithOrganizationContext(orgB.id, () =>
+        getComplianceDeliverableData(orgB.id, db, assessmentA.id)
+      );
     expect(data).toBeNull();
   });
 });

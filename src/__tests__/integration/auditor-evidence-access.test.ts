@@ -14,7 +14,7 @@
 import { type UserRole } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { TRPCError } from "@trpc/server";
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 
 // Test data IDs (used for cleanup)
@@ -227,7 +227,7 @@ describe("Story 3.8: View-Only Evidence Access for Auditor Role", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       // Check audit log was created
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityId: testEvidence.id,
           action: "VIEW_EVIDENCE",
@@ -286,7 +286,7 @@ describe("Story 3.8: View-Only Evidence Access for Auditor Role", () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
 
       // Check audit log was created with expected details
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityId: testEvidence.id,
           action: "VIEW_EVIDENCE",
@@ -321,7 +321,7 @@ describe("Story 3.8: View-Only Evidence Access for Auditor Role", () => {
       // Wait for async audit log
       await new Promise((resolve) => setTimeout(resolve, 300));
 
-      const auditLog = await db.auditLog.findFirst({
+      const auditLog = await rawPrisma.auditLog.findFirst({
         where: {
           entityId: testEvidence.id,
           action: "VIEW_EVIDENCE",

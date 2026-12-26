@@ -15,6 +15,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { db } from "@/server/db";
+import { runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
 import { fileStorageService } from "@/server/services/file-storage";
 import { createAuditLog } from "@/server/services/audit-log.service";
 
@@ -49,7 +50,7 @@ export async function GET(
     }
 
     // Get evidence record from database
-    const evidence = await db.evidence.findUnique({
+    const evidence = await runWithOrganizationContext(session.user.organizationId, () => db.evidence.findUnique({
       where: { id: evidenceId },
       select: {
         id: true,
@@ -60,19 +61,11 @@ export async function GET(
         organizationId: true,
         isActive: true,
       },
-    });
+    }));
 
+    // Another organization's evidence is filtered out, so it is reported as not found
     if (!evidence) {
       return new NextResponse("Evidence not found", { status: 404 });
-    }
-
-    // Validate organization access
-    if (evidence.organizationId !== session.user.organizationId) {
-      console.error(
-        `[Download] Access denied: User ${session.user.id} from org ${session.user.organizationId} ` +
-        `attempted to access evidence ${evidenceId} from org ${evidence.organizationId}`
-      );
-      return new NextResponse("Access denied", { status: 403 });
     }
 
     // Check if evidence is active

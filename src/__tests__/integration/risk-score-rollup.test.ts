@@ -6,7 +6,7 @@
  * Triggers: link/unlink, finding rescore, finding status transition.
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole, Severity, FindingSource, FindingStatus, AuditAction, Prisma } from "@prisma/client";
@@ -67,7 +67,7 @@ async function mkRisk() {
 }
 
 async function riskScore(riskId: string) {
-  const r = await db.risk.findUnique({
+  const r = await rawPrisma.risk.findUnique({
     where: { id: riskId },
     select: {
       calculatedScore: true,
@@ -341,7 +341,7 @@ describe("Story 22.1: derived risk scoring", () => {
     });
 
     expect(assessment).toBeTruthy();
-    const bornManual = await db.risk.findFirst({
+    const bornManual = await rawPrisma.risk.findFirst({
       where: { title: "Assessment-born manual risk", organizationId: testOrg.id },
       select: {
         useManualScore: true,
@@ -381,7 +381,7 @@ describe("Story 22.1: derived risk scoring", () => {
     await mkScoredFinding(caller, 4, 5, [riskId]); // 20 Critical
     await settle();
 
-    const er = await db.enterpriseRisk.findUnique({
+    const er = await rawPrisma.enterpriseRisk.findUnique({
       where: { id: erId },
       select: { effectiveScore: true, effectiveScoreLabel: true, effectiveScoreSource: true },
     });
@@ -449,7 +449,7 @@ describe("Story 22.1: derived risk scoring", () => {
     await mkScoredFinding(caller, 3, 4, [riskId]);
     await settle();
 
-    const audit = await db.auditLog.findFirst({
+    const audit = await rawPrisma.auditLog.findFirst({
       where: {
         entityType: "Risk",
         entityId: riskId,

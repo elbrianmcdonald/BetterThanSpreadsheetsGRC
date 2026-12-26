@@ -12,7 +12,7 @@ import { UserRole } from "@prisma/client";
 import { randomUUID } from "crypto";
 import type { MatrixScales, Threshold } from "@/lib/matrix/types";
 import { appRouter } from "@/server/api/root";
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
 
 describe("RiskMatrixVersion Integration Tests", () => {
@@ -763,7 +763,7 @@ describe("RiskMatrixVersion Integration Tests", () => {
       expect(result.publishedAt).not.toBeNull();
 
       // Verify template.currentVersionId was updated
-      const template = await db.riskMatrixTemplate.findUnique({
+      const template = await rawPrisma.riskMatrixTemplate.findUnique({
         where: { id: templateForPublish.id },
       });
       expect(template?.currentVersionId).toBe(validVersion.id);

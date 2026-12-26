@@ -33,7 +33,7 @@ jest.mock("puppeteer", () => {
   return { __esModule: true, default: { launch: launchMock }, launch: launchMock };
 });
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { UserRole } from "@prisma/client";
@@ -281,7 +281,7 @@ describe("Deliverable Shell - Story 17.1", () => {
 
       // AC25: audit log written (fire-and-forget — allow a brief tick).
       await new Promise((r) => setTimeout(r, 300));
-      const log = await db.auditLog.findFirst({
+      const log = await rawPrisma.auditLog.findFirst({
         where: { organizationId: orgA.id, action: "EXPORT_DELIVERABLE" as any, entityId: "DEL-1" },
       });
       expect(log).not.toBeNull();

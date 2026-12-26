@@ -16,7 +16,7 @@
  * @see Story 3.12: Evidence Request Workflow
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole, EvidenceRequestStatus } from "@prisma/client";
@@ -383,7 +383,7 @@ describe("Evidence Request Workflow - Story 3.12", () => {
     });
 
     it("AC8: Request creation logged to audit trail", async () => {
-      const auditLogs = await db.auditLog.findMany({
+      const auditLogs = await rawPrisma.auditLog.findMany({
         where: {
           organizationId: testOrg.id,
           action: "CREATE_EVIDENCE_REQUEST",
@@ -398,7 +398,7 @@ describe("Evidence Request Workflow - Story 3.12", () => {
 
   describe("AC9-AC13: Evidence Request Schema", () => {
     it("AC9: Schema includes organizationId for multi-tenant isolation", async () => {
-      const request = await db.evidenceRequest.findUnique({
+      const request = await rawPrisma.evidenceRequest.findUnique({
         where: { id: testRequest.id },
       });
 
@@ -408,7 +408,7 @@ describe("Evidence Request Workflow - Story 3.12", () => {
     it("AC10: Indexes exist for common query patterns", async () => {
       // We verify this by ensuring queries execute without timeout
       const start = Date.now();
-      await db.evidenceRequest.findMany({
+      await rawPrisma.evidenceRequest.findMany({
         where: {
           organizationId: testOrg.id,
           recipientUserId: testUserRecipient.id,
@@ -586,7 +586,7 @@ describe("Evidence Request Workflow - Story 3.12", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       // Verify audit log
-      const auditLogs = await db.auditLog.findMany({
+      const auditLogs = await rawPrisma.auditLog.findMany({
         where: {
           organizationId: testOrg.id,
           action: "CANCEL_EVIDENCE_REQUEST",

@@ -21,7 +21,7 @@
  */
 
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
+import { runAsSystem, runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
 
 type Db = PrismaClient;
 
@@ -85,7 +85,7 @@ export async function repairManualScoreInit(
   // legitimately-empty rollup (calculatedScore null) and must NOT be flipped
   // back to a stale legacy score (Story 23.5, review MJ-8: makes the repair
   // pass safe to re-run after cutover).
-  const missed = await db.risk.findMany({
+  const missed = await runAsSystem(() => db.risk.findMany({
     where: {
       useManualScore: false,
       manualScore: null,
@@ -106,7 +106,7 @@ export async function repairManualScoreInit(
       inherentLikelihood: true,
       inherentImpact: true,
     },
-  });
+  }));
 
   for (const r of missed) {
     // Per-column COALESCE — exact parity with the Story 22.1 initialization SQL.
@@ -139,7 +139,7 @@ export async function generateParityReport(
   db: Db,
   scope?: BackfillScope,
 ): Promise<ParityReport> {
-  const legacyScored = await db.risk.findMany({
+  const legacyScored = await runAsSystem(() => db.risk.findMany({
     where: {
       OR: [{ residualScore: { not: null } }, { inherentScore: { not: null } }],
       ...orgWhere(scope),
@@ -158,7 +158,7 @@ export async function generateParityReport(
       _count: { select: { findingLinks: true } },
     },
     orderBy: { identifier: "asc" },
-  });
+  }));
 
   const rows: ParityRow[] = legacyScored.map((r) => {
     const oldScore = (r.residualScore ?? r.inherentScore) as Prisma.Decimal;

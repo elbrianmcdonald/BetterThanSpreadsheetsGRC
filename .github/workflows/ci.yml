@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Also needed by `npm ci`: its postinstall runs `prisma generate`.
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/grc_test
+  TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/grc_test
+  SKIP_ENV_VALIDATION: "1"
+  PUPPETEER_SKIP_DOWNLOAD: "1"
+
+jobs:
+  typecheck:
+    name: Typecheck (app code)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20 # same as the Dockerfile
+          cache: npm
+      - run: npm ci
+      # Test and e2e files are excluded until their existing type errors are fixed.
+      - run: npx tsc --noEmit -p tsconfig.app.json
+
+  tenant-isolation:
+    name: Tenant isolation and scheduled jobs
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine # same as docker-compose.yml
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: grc_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx prisma db push
+      - run: npx jest --runInBand --forceExit tenant-context-fail-closed organization-middleware multi-tenant
+
+  tests:
+    name: Full test suite
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine # same as docker-compose.yml
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: grc_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx prisma db push
+      - run: npx jest --runInBand --forceExit --shard=${{ matrix.shard }}/4

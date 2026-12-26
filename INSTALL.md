@@ -379,6 +379,10 @@ curl -X POST -H "Authorization: Bearer $CRON_SECRET" \
 # {"success":true,"processedCount":0,"breachedCount":0,"errors":[]}
 ```
 
+If any item fails, the endpoint returns HTTP 500 with the details in `errors`
+(the rest of the run still completes), so `curl -f` and your scheduler's failure
+alerts will pick it up.
+
 ### Host cron (Linux self-hosted)
 
 `crontab -e`:

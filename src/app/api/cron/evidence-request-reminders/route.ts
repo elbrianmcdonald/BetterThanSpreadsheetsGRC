@@ -16,6 +16,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { verifyCronRequest } from "@/lib/cron-auth";
+import { cronJobResponse } from "@/lib/cron-response";
 import { processEvidenceRequestReminders } from "@/server/services/evidence-request-reminder.service";
 
 /**
@@ -35,10 +36,7 @@ export async function POST(request: NextRequest) {
 
     console.log(`[Cron] Reminder processing complete:`, result);
 
-    return NextResponse.json({
-      success: true,
-      ...result,
-    });
+    return cronJobResponse(result);
   } catch (error) {
     console.error("[Cron] Error processing reminders:", error);
 

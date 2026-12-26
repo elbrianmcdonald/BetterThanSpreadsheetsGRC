@@ -8,7 +8,7 @@
 
 import { type UserRole } from "@prisma/client";
 import { randomUUID } from "crypto";
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 
 // Test data IDs
@@ -349,7 +349,7 @@ describe("Evidence Detail Page (Story 3.11)", () => {
       await caller.evidence.delete({ id: testEvidenceId });
 
       // Verify it's soft deleted
-      const deletedEvidence = await db.evidence.findUnique({
+      const deletedEvidence = await rawPrisma.evidence.findUnique({
         where: { id: testEvidenceId },
       });
       expect(deletedEvidence?.isActive).toBe(false);

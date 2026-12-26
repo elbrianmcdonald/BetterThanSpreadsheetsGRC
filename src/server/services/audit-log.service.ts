@@ -41,6 +41,7 @@
 
 import { randomUUID } from "crypto";
 import { db } from "@/server/db";
+import { runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
 import type { AuditAction, Prisma } from "@prisma/client";
 
 /**
@@ -100,8 +101,9 @@ export async function createAuditLog(
       ? extractChanges(params.changes.before, params.changes.after)
       : null;
 
-    // Create immutable audit log entry
-    await db.auditLog.create({
+    // Create immutable audit log entry. Set the context explicitly so callers
+    // without one (cron jobs, public and session-only procedures) are recorded.
+    await runWithOrganizationContext(params.organizationId, () => db.auditLog.create({
       data: {
         id: randomUUID(),
         organizationId: params.organizationId,
@@ -117,7 +119,7 @@ export async function createAuditLog(
         actorName: params.actorName,
         actorRole: params.actorRole,
       },
-    });
+    }));
   } catch (error) {
     // Log error but don't throw (fire-and-forget pattern)
     // Don't block mutations if audit log fails

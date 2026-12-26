@@ -9,7 +9,7 @@
  * AC3: Terminal-status findings (DUPLICATE/REJECTED/CLOSED) reject rescore.
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import { type UserRole, Severity, FindingSource, AuditAction } from "@prisma/client";
@@ -221,7 +221,7 @@ describe("Story 20.2: Rescore an Existing Finding", () => {
     await caller.finding.rescore({ findingId, likelihood: 4, impact: 5 });
     await new Promise((r) => setTimeout(r, 300)); // fire-and-forget audit settle
 
-    const audit = await db.auditLog.findFirst({
+    const audit = await rawPrisma.auditLog.findFirst({
       where: {
         entityType: "Finding",
         entityId: findingId,
@@ -276,7 +276,7 @@ describe("Story 20.2: Rescore an Existing Finding", () => {
     ).rejects.toThrow(/between/i);
 
     // The finding's stored score is untouched by the rejected attempts.
-    const row = await db.finding.findUnique({
+    const row = await rawPrisma.finding.findUnique({
       where: { id: findingId },
       select: { inherentScore: true },
     });

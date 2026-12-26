@@ -241,7 +241,9 @@ describe("Story 17.5: getRoadmapDeliverableData isolation", () => {
   });
 
   it("returns only org A's actions for org A, with the mapped derivation", async () => {
-    const { actions, scorecard } = await getRoadmapDeliverableData(orgA.id, db);
+    const { actions, scorecard } = await runWithOrganizationContext(orgA.id, () =>
+        getRoadmapDeliverableData(orgA.id, db)
+      );
     expect(actions).toHaveLength(1);
     const a = actions[0]!;
     expect(a.title).toBe("Patch and harden (A)");
@@ -264,7 +266,9 @@ describe("Story 17.5: getRoadmapDeliverableData isolation", () => {
   });
 
   it("never returns org A's options to org B (cross-org isolation)", async () => {
-    const { actions } = await getRoadmapDeliverableData(orgB.id, db);
+    const { actions } = await runWithOrganizationContext(orgB.id, () =>
+        getRoadmapDeliverableData(orgB.id, db)
+      );
     expect(actions).toHaveLength(1);
     expect(actions[0]!.title).toBe("Org B remediation");
     expect(actions.some((x) => x.title.includes("(A)"))).toBe(false);

@@ -15,7 +15,7 @@
  * @see docs/MULTI_TENANT_ARCHITECTURE.md
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { describe, it, expect, beforeAll, afterAll } from "@jest/globals";
 import { randomUUID } from "crypto";
 import { setOrganizationContext, runWithOrganizationContext } from "@/server/db/middleware/organization-filter";
@@ -229,28 +229,28 @@ describe("Multi-Tenant Data Isolation", () => {
     });
 
     it("should have organizationId foreign key on Evidence table", async () => {
-      const evidence = await db.evidence.findFirst();
+      const evidence = await rawPrisma.evidence.findFirst();
       expect(evidence).toBeDefined();
       expect(evidence?.organizationId).toBeDefined();
       expect(typeof evidence?.organizationId).toBe("string");
     });
 
     it("should have organizationId foreign key on Risk table", async () => {
-      const risk = await db.risk.findFirst();
+      const risk = await rawPrisma.risk.findFirst();
       expect(risk).toBeDefined();
       expect(risk?.organizationId).toBeDefined();
       expect(typeof risk?.organizationId).toBe("string");
     });
 
     it("should have organizationId foreign key on Framework table", async () => {
-      const framework = await db.framework.findFirst();
+      const framework = await rawPrisma.framework.findFirst();
       expect(framework).toBeDefined();
       expect(framework?.organizationId).toBeDefined();
       expect(typeof framework?.organizationId).toBe("string");
     });
 
     it("should have organizationId foreign key on AuditLog table", async () => {
-      const auditLog = await db.auditLog.findFirst();
+      const auditLog = await rawPrisma.auditLog.findFirst();
       expect(auditLog).toBeDefined();
       expect(auditLog?.organizationId).toBeDefined();
       expect(typeof auditLog?.organizationId).toBe("string");
@@ -335,7 +335,7 @@ describe("Multi-Tenant Data Isolation", () => {
 
   describe("AC8: Test data demonstrates isolation (2 orgs, data doesn't leak)", () => {
     it("should only return Org A data when queried by Org A", async () => {
-      const evidenceA = await db.evidence.findMany({
+      const evidenceA = await rawPrisma.evidence.findMany({
         where: { organizationId: ORG_A_ID },
       });
 
@@ -347,7 +347,7 @@ describe("Multi-Tenant Data Isolation", () => {
     });
 
     it("should only return Org B data when queried by Org B", async () => {
-      const evidenceB = await db.evidence.findMany({
+      const evidenceB = await rawPrisma.evidence.findMany({
         where: { organizationId: ORG_B_ID },
       });
 
@@ -359,11 +359,11 @@ describe("Multi-Tenant Data Isolation", () => {
     });
 
     it("should isolate Risk data between organizations", async () => {
-      const risksA = await db.risk.findMany({
+      const risksA = await rawPrisma.risk.findMany({
         where: { organizationId: ORG_A_ID },
       });
 
-      const risksB = await db.risk.findMany({
+      const risksB = await rawPrisma.risk.findMany({
         where: { organizationId: ORG_B_ID },
       });
 
@@ -379,7 +379,7 @@ describe("Multi-Tenant Data Isolation", () => {
     });
 
     it("should return empty array when querying non-existent organization", async () => {
-      const evidence = await db.evidence.findMany({
+      const evidence = await rawPrisma.evidence.findMany({
         where: { organizationId: "non-existent-org-id" },
       });
 
@@ -394,11 +394,11 @@ describe("Multi-Tenant Data Isolation", () => {
       // This prevents unauthorized cross-tenant data access at the API layer
 
       // This test verifies that manual filtering works correctly
-      const evidenceA = await db.evidence.findMany({
+      const evidenceA = await rawPrisma.evidence.findMany({
         where: { organizationId: ORG_A_ID },
       });
 
-      const evidenceB = await db.evidence.findMany({
+      const evidenceB = await rawPrisma.evidence.findMany({
         where: { organizationId: ORG_B_ID },
       });
 
@@ -494,13 +494,13 @@ describe("Multi-Tenant Data Isolation", () => {
       expect(deletedUser).toBeNull();
 
       // Verify related evidence is deleted
-      const deletedEvidence = await db.evidence.findUnique({
+      const deletedEvidence = await rawPrisma.evidence.findUnique({
         where: { id: testEvidenceId },
       });
       expect(deletedEvidence).toBeNull();
 
       // Verify related risk is deleted
-      const deletedRisk = await db.risk.findUnique({
+      const deletedRisk = await rawPrisma.risk.findUnique({
         where: { id: testRiskId },
       });
       expect(deletedRisk).toBeNull();
@@ -542,10 +542,10 @@ describe("Multi-Tenant Data Isolation", () => {
       const [org, user, evidence, risk, framework, auditLog] = await Promise.all([
         db.organization.findFirst(),
         db.user.findFirst(),
-        db.evidence.findFirst(),
-        db.risk.findFirst(),
-        db.framework.findFirst(),
-        db.auditLog.findFirst(),
+        rawPrisma.evidence.findFirst(),
+        rawPrisma.risk.findFirst(),
+        rawPrisma.framework.findFirst(),
+        rawPrisma.auditLog.findFirst(),
       ]);
 
       expect(org).toBeDefined();
@@ -568,8 +568,8 @@ describe("Data Integrity and Performance", () => {
 
   it("should handle concurrent queries on different organizations", async () => {
     const [evidenceA, evidenceB] = await Promise.all([
-      db.evidence.findMany({ where: { organizationId: ORG_A_ID } }),
-      db.evidence.findMany({ where: { organizationId: ORG_B_ID } }),
+      rawPrisma.evidence.findMany({ where: { organizationId: ORG_A_ID } }),
+      rawPrisma.evidence.findMany({ where: { organizationId: ORG_B_ID } }),
     ]);
 
     expect(evidenceA.every(e => e.organizationId === ORG_A_ID)).toBe(true);

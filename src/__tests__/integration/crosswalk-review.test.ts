@@ -4,7 +4,7 @@
  * @see docs/sprint-artifacts/26-2-suggestion-review-promotion.md
  */
 
-import { db } from "@/server/db";
+import { db, rawPrisma } from "@/server/db";
 import { appRouter } from "@/server/api/root";
 import { randomUUID } from "crypto";
 import {
@@ -121,7 +121,7 @@ describe("crosswalk suggestion review - Story 26.2", () => {
     expect(confirmed.status).toBe(MappingStatus.CONFIRMED);
     expect(confirmed.mappingType).toBe(StandardMappingType.SUBSET_OF);
 
-    const row = await db.orgControlFrameworkMapping.findUnique({ where: { id: b1!.id }, select: { reviewedById: true } });
+    const row = await rawPrisma.orgControlFrameworkMapping.findUnique({ where: { id: b1!.id }, select: { reviewedById: true } });
     expect(row?.reviewedById).toBe(admin.id);
   });
 
@@ -130,7 +130,7 @@ describe("crosswalk suggestion review - Story 26.2", () => {
     const b2 = await suggFor(caller, fwB, "B-2");
     await caller.crosswalk.rejectSuggestion({ id: b2!.id });
 
-    const stillThere = await db.orgControlFrameworkMapping.findUnique({ where: { id: b2!.id }, select: { status: true } });
+    const stillThere = await rawPrisma.orgControlFrameworkMapping.findUnique({ where: { id: b2!.id }, select: { status: true } });
     expect(stillThere?.status).toBe(MappingStatus.REJECTED);
 
     const active = await caller.crosswalk.listSuggestions({ targetFrameworkId: fwB });
@@ -140,7 +140,7 @@ describe("crosswalk suggestion review - Story 26.2", () => {
   it("cannot confirm/reject a non-SUGGESTED row (NFR5 guard)", async () => {
     const caller = createCaller(admin);
     // B-1 is now CONFIRMED.
-    const b1Confirmed = await db.orgControlFrameworkMapping.findFirst({
+    const b1Confirmed = await rawPrisma.orgControlFrameworkMapping.findFirst({
       where: { organizationId: org.id, orgControlId: oc, frameworkControlId: C["B-1"], status: MappingStatus.CONFIRMED },
       select: { id: true },
     });
@@ -163,7 +163,7 @@ describe("crosswalk suggestion review - Story 26.2", () => {
     const c1 = await suggFor(caller, fwC, "C-1");
     const res = await caller.crosswalk.bulkReviewSuggestions({ ids: [c1!.id], action: "REJECT" });
     expect(res.updated).toBe(1);
-    const after = await db.orgControlFrameworkMapping.findUnique({ where: { id: c1!.id }, select: { status: true } });
+    const after = await rawPrisma.orgControlFrameworkMapping.findUnique({ where: { id: c1!.id }, select: { status: true } });
     expect(after?.status).toBe(MappingStatus.REJECTED);
 
     // Re-running bulk on an already-reviewed row updates nothing.
@@ -173,7 +173,7 @@ describe("crosswalk suggestion review - Story 26.2", () => {
 
   it("records audit entries for review actions (NFR4)", async () => {
     await new Promise((r) => setTimeout(r, 400));
-    const logs = await db.auditLog.findMany({
+    const logs = await rawPrisma.auditLog.findMany({
       where: { organizationId: org.id, entityType: "OrgControlFrameworkMapping", action: "UPDATE_MAPPING" },
       select: { id: true },
     });
