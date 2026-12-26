@@ -5,7 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- **Access changes apply immediately.** Changing a role, removing a company member or deleting a user now takes effect on their next request instead of when their session expires (up to 24 hours).
+- **Removing a member from a company really removes access.** Someone with no staff role and no company membership can no longer sign in; before, they kept read-only access to their original company. Add them under Company Members to give it back.
+- **SLA statistics need the cron secret.** `GET /api/cron/finding-sla-breach` and `GET /api/cron/treatment-sla-breach` answered anyone.
+
 ### Added
+- **Disable a user** (Administration → User Management): signs them out and blocks sign-in, and keeps their records. They can be enabled again.
 - **Review Queue** (Risk → Review Queue, Managers and Administrators): approve a risk, or return it with notes. The risk page shows the same actions, and lets the analyst submit a returned risk again.
 - **Bridge to Compliance Plan (POA&M)** — a named, owner-assigned Plan-of-Action-and-Milestones surface under **Compliance → Compliance Plans** (`/compliance/plans`) that bridges assessment gaps to tracked remediation.
   - **Named, owned plans** with a status lifecycle (Draft / Active / Complete / Archived). The plan list shows owner, item count, progress %, and overdue count.
@@ -77,6 +83,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Tenant filter fails closed.** Reads of organization-scoped data without an organization context are rejected, and the `OrThrow` / `AndReturn` query variants, which previously skipped the filter, are now filtered. Cross-organization reads must opt in with `runAsSystem()`.
 
 ### Fixed
+- **Failed sign-ins say what went wrong** (wrong email or password, too many attempts, or a disabled account) instead of "Configuration".
+- **A failed restore no longer loses your data.** The current database and files are kept until the backup has loaded and been upgraded to this version, and are put back if anything fails. Incomplete or empty backups are refused.
+- **Restored evidence files can be opened.** In Docker they were put in `uploads/uploads`, where the app could not find them.
 - **SLA breach detection now works.** The finding and treatment cron jobs were rejected by the tenant filter, marked nothing as breached, and still reported success. They now process each organization in its own context and write the breach flag and audit entry together. **The first run after upgrading will flag everything already overdue, and send breach emails for overdue treatments.**
 - Pages load again under `npm run dev`. The tenant filter could not see the current organization there, so it rejected every organization-scoped read. Production builds were not affected.
 - Cron endpoints return HTTP 500 when any item fails, instead of 200.

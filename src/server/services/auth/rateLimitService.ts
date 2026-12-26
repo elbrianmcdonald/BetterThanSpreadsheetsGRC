@@ -44,27 +44,6 @@ export async function isRateLimited(email: string): Promise<boolean> {
 }
 
 /**
- * Get remaining attempts before rate limit
- *
- * Returns number of attempts remaining before rate limit kicks in.
- */
-export async function getRemainingAttempts(email: string): Promise<number> {
-  const windowStart = new Date(Date.now() - RATE_LIMIT_WINDOW_MS);
-
-  const failedAttempts = await db.loginAttempt.count({
-    where: {
-      email,
-      success: false,
-      timestamp: {
-        gte: windowStart,
-      },
-    },
-  });
-
-  return Math.max(0, MAX_ATTEMPTS - failedAttempts);
-}
-
-/**
  * Record login attempt
  *
  * Logs the login attempt for rate limiting tracking.

@@ -317,6 +317,7 @@ async function sendSlaBreachedNotifications(
     where: {
       organizationId: treatment.organizationId,
       platformRole: UserRole.ANALYST,
+      disabledAt: null,
     },
     select: { id: true, email: true, name: true },
   });
@@ -420,6 +421,7 @@ async function sendSlaAtRiskNotifications(
     where: {
       organizationId: treatment.organizationId,
       platformRole: UserRole.ANALYST,
+      disabledAt: null,
     },
     select: { id: true, email: true, name: true },
   });

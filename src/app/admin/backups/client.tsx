@@ -189,6 +189,7 @@ export function BackupsClient() {
                 </p>
                 <ul className="list-disc pl-5">
                   <li>All current data will be replaced with the backup's contents.</li>
+                  <li>If the backup can't be loaded, your current data is kept.</li>
                   <li>Active user sessions will be invalidated after the restore.</li>
                   <li>You'll be bounced to /login and may need different credentials.</li>
                   <li>Download a fresh backup first if you want an escape hatch.</li>

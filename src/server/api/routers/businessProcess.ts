@@ -650,6 +650,7 @@ export const businessProcessRouter = createTRPCRouter({
 
       const where: any = {
         organizationId,
+        disabledAt: null,
       };
 
       if (input.search) {

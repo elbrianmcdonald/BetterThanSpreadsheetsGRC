@@ -548,6 +548,7 @@ export const riskAssessmentProjectRouter = createTRPCRouter({
     const users = await ctx.db.user.findMany({
       where: {
         organizationId: ctx.organizationId,
+        disabledAt: null,
       },
       select: {
         id: true,

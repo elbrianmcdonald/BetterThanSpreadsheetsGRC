@@ -33,6 +33,8 @@ const NextAuth = jest.fn(() => ({
 
 export default NextAuth;
 
+export class CredentialsSignin extends Error {}
+
 // Named exports for next-auth
 export const handlers = {
   GET: jest.fn(),

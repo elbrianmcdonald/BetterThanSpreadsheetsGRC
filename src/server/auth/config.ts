@@ -1,17 +1,17 @@
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { type DefaultSession, type NextAuthConfig } from "next-auth";
+import { CredentialsSignin, type DefaultSession, type NextAuthConfig } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { UserRole } from "@prisma/client";
 
 import { db } from "@/server/db";
 import { env } from "@/env";
-import { resolveActiveRole } from "@/server/services/organization/access";
+import { type SignInErrorCode } from "@/lib/auth/sign-in-errors";
+import { resolveActiveRole, resolveSessionAccess } from "@/server/services/organization/access";
 import { verifyPassword } from "@/server/services/auth/passwordService";
 import {
   isRateLimited,
   recordLoginAttempt,
   clearFailedAttempts,
-  getRemainingAttempts,
 } from "@/server/services/auth/rateLimitService";
 
 /**
@@ -44,6 +44,18 @@ declare module "next-auth" {
   }
 }
 
+/** The only kind of error whose reason NextAuth passes on to the login page. */
+class SignInFailed extends CredentialsSignin {
+  constructor(public code: SignInErrorCode) {
+    super(code);
+  }
+}
+
+async function rejectCredentials(email: string): Promise<never> {
+  await recordLoginAttempt(email, false);
+  throw new SignInFailed((await isRateLimited(email)) ? "locked" : "invalid_credentials");
+}
+
 /**
  * Options for NextAuth.js used to configure adapters, providers, callbacks, etc.
  *
@@ -73,18 +85,14 @@ export const authConfig = {
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
-          throw new Error('Email and password are required');
+          throw new SignInFailed("invalid_credentials");
         }
 
         const email = credentials.email as string;
 
         // Check rate limit
-        const rateLimited = await isRateLimited(email);
-        if (rateLimited) {
-          const remaining = await getRemainingAttempts(email);
-          throw new Error(
-            'Too many failed login attempts. Please try again in 15 minutes.'
-          );
+        if (await isRateLimited(email)) {
+          throw new SignInFailed("locked");
         }
 
         // Find user by email
@@ -93,19 +101,9 @@ export const authConfig = {
           include: { Organization: true },
         });
 
-        if (!user) {
-          // Record failed attempt
-          await recordLoginAttempt(email, false);
-
-          // Don't reveal whether user exists or password is wrong (security best practice)
-          throw new Error('Invalid email or password');
-        }
-
-        // Check if user has a hashed password (local auth user)
-        if (!user.hashedPassword) {
-          // Record failed attempt
-          await recordLoginAttempt(email, false);
-          throw new Error('This account uses SSO authentication');
+        // No password means an SSO account
+        if (!user?.hashedPassword) {
+          return rejectCredentials(email);
         }
 
         // Verify password
@@ -115,19 +113,7 @@ export const authConfig = {
         );
 
         if (!isValidPassword) {
-          // Record failed attempt
-          await recordLoginAttempt(email, false);
-
-          const remaining = await getRemainingAttempts(email);
-          if (remaining > 0) {
-            throw new Error(
-              `Invalid email or password. ${remaining} attempts remaining.`
-            );
-          } else {
-            throw new Error(
-              'Invalid email or password. Account locked for 15 minutes due to too many failed attempts.'
-            );
-          }
+          return rejectCredentials(email);
         }
 
         // Success - record successful attempt and clear failed attempts
@@ -136,21 +122,17 @@ export const authConfig = {
 
         // Role Consolidation Epic 2: role is derived — platformRole for staff, or
         // BUSINESS_USER via org membership. No stored User.role.
-        const activeRole =
-          (await resolveActiveRole(db, user.id, user.organizationId)) ??
-          UserRole.BUSINESS_USER;
+        const access = await resolveSessionAccess(db, user.id, user.organizationId);
+        if (!access) {
+          throw new SignInFailed("no_access");
+        }
 
         // Return user object (NextAuth will create session)
         return {
           id: user.id,
           email: user.email,
           name: user.name,
-          role: activeRole,
-          organizationId: user.organizationId,
-          // Story 3.7: Include assigned frameworks for auditor role access control
-          assignedFrameworks: user.assignedFrameworks ?? [],
-          // Role Consolidation Epic 2: staff platform role (all-org authority)
-          platformRole: user.platformRole ?? null,
+          ...access,
         };
       },
     }),
@@ -189,12 +171,23 @@ export const authConfig = {
         token.organizationId = user.organizationId;
         // Story 3.7: Include assigned frameworks for auditor role access control
         token.assignedFrameworks = user.assignedFrameworks ?? [];
+        return token;
       }
+
+      // Tokens live for 24 hours, so never trust the access stored in them. This runs
+      // on every request that reads the session; returning null signs the user out.
+      const access = await resolveSessionAccess(
+        db,
+        token.id as string,
+        token.organizationId as string,
+      );
+      if (!access) return null;
+      Object.assign(token, access);
 
       // Multi-Tenancy Epic 1 (Story 1.3): the client calls `update({ organizationId })`
       // to switch companies. Re-validate access server-side here (NFR5) — a forged
       // target the user cannot access is ignored, leaving the claim unchanged.
-      if (trigger === "update" && token.id) {
+      if (trigger === "update") {
         const requestedOrgId = (session as { organizationId?: string } | undefined)
           ?.organizationId;
         if (requestedOrgId && requestedOrgId !== token.organizationId) {

@@ -355,7 +355,7 @@ export const organizationRouter = createTRPCRouter({
 
       const target = await ctx.db.user.findUnique({
         where: { email: input.email },
-        select: { id: true },
+        select: { id: true, organizationId: true },
       });
       if (!target) {
         throw new TRPCError({ code: "NOT_FOUND", message: "No user found with that email" });
@@ -365,6 +365,18 @@ export const organizationRouter = createTRPCRouter({
         where: { id: target.id },
         data: { platformRole: input.isPlatformAdmin ? UserRole.ADMINISTRATOR : null },
       });
+
+      // Without a staff role, access comes from membership: keep read-only access
+      // to the user's home company.
+      if (!input.isPlatformAdmin) {
+        await ctx.db.organizationMembership.upsert({
+          where: {
+            userId_organizationId: { userId: target.id, organizationId: target.organizationId },
+          },
+          create: { id: randomUUID(), userId: target.id, organizationId: target.organizationId },
+          update: {},
+        });
+      }
 
       // Platform-level event, homed in the acting admin's current org for the trail.
       const actorOrgId = ctx.session.user.organizationId;
