@@ -2,3 +2,5 @@
 *.sh text eol=lf
 docker-entrypoint.sh text eol=lf
 Caddyfile text eol=lf
+# Migration checksums must not depend on the platform
+prisma/migrations/**/*.sql text eol=lf

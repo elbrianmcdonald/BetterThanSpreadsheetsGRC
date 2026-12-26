@@ -173,11 +173,10 @@ Jest ^30.2.0 (ts-jest ESM) · Playwright ^1.57.0 · sonner (canonical toasts)
 **Database — the npm scripts are MIS-NAMED. Read before running.**
 
 - **`npm run db:generate` runs `prisma migrate dev`** — NOT `prisma generate`. It will try to author a migration and **can reset your database**. (`prisma generate` already runs on `postinstall`.)
-- `db:migrate` → `prisma migrate deploy` · `db:push` → `prisma db push` · `db:seed` → `tsx prisma/seed.ts`
-- **The project is effectively on `db push`, not migrations.** `prisma/migrations/` holds exactly one folder (`20251219231231_init`); everything since is schema-pushed, with hand-written data migrations in `prisma/migrations-manual/*.sql`.
-- Sanctioned schema command, run **inside the container** (`DEVELOPER_INSTRUCTIONS.md:41-48`):
-  `prisma db push --accept-data-loss --schema ./prisma/schema.prisma --url "$DATABASE_URL"`
-- A schema change with a data implication (backfill, enum removal) needs a matching `prisma/migrations-manual/YYYY-MM-DD-<slug>.sql` — see `2026-07-11-role-consolidation.sql`.
+- `db:migrate` → `node prisma/migrate.mjs` (what the container runs on start) · `db:push` → `prisma db push` · `db:seed` → `tsx prisma/seed.ts`
+- **Every schema change needs a migration in `prisma/migrations/`.** CI fails without one. Never edit a merged migration or `prisma/baseline/`. `prisma/migrations-manual/*.sql` is history.
+- To create one, see "Database Operations" in `DEVELOPER_INSTRUCTIONS.md`. Never `prisma db push` to a database worth keeping.
+- Put backfills in the same migration, and rewrite the drop-and-add Prisma generates for a rename.
 
 **Git**
 

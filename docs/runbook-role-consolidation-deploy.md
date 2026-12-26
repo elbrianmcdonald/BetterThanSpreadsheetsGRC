@@ -4,12 +4,12 @@ The role-consolidation code (Epics 1–3, merged to `master` in `b6f87ab`) remov
 `User.role`, `User.isPlatformAdmin`, and `OrganizationMembership.role`, adds
 `User.platformRole`, and shrinks the `UserRole` enum from 8 values to 4.
 
-The runtime applies schema with `prisma db push --accept-data-loss`
-(`docker-entrypoint.sh`). **If you deploy the new image without first migrating the
-data, db push drops the legacy role columns before anything reads them — every user's
-authority is lost and staff/Business-User separation is gone.** The migration below
-transforms the production database to the target shape *first*, so the deploy's
-db push then reports "The database is already in sync with the Prisma schema."
+The migration below moves the production data to the target shape *before* the deploy.
+**If you deploy the new image first, the app refuses to start**, because upgrading such
+a database would drop the legacy role columns and with them every user's authority.
+(Images from before `prisma/migrations/` existed dropped them without asking.) Once the
+migration has run, the app starts and logs "The database is already in sync with the
+Prisma schema."
 
 Do this **once per environment that still has the old schema.** A freshly seeded
 database (created from current `master`) is already on the new schema — skip it.
@@ -54,7 +54,7 @@ Authority mapping (`src/lib/auth/roles.ts` `LEGACY_ROLE_MAP`):
      psql -U postgres -d betterthanspreadsheetsGRC \
      < prisma/migrations-manual/2026-07-11-role-consolidation.sql
    ```
-4. **Deploy the new image.** The entrypoint's `db push` should log *already in sync*
+4. **Deploy the new image.** The entrypoint should log *already in sync*
    (proof the hand-migration matches the schema). If it instead reports drops/alters,
    stop — the DB was not at the expected old shape; investigate before proceeding.
 5. **Verify** (below), then bring the app back up.

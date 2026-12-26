@@ -350,7 +350,7 @@ Migrations are managed by Prisma and stored in `prisma/migrations/`.
 
 **Apply migrations:**
 ```bash
-npx prisma migrate deploy
+npm run db:migrate
 ```
 
 **Generate new migration:**

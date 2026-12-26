@@ -218,7 +218,7 @@ Notes on the flags that are not obvious:
 - **`--cpu 1.0 --memory 2.0Gi`** — the app runs Chromium for PDF export; less memory than this and
   PDF generation will be OOM-killed.
 
-The database schema is created automatically: the container runs `prisma db push` on every start.
+The database schema is created automatically: the container applies pending migrations on every start.
 
 ### 6. Verify
 
@@ -448,9 +448,9 @@ az containerapp update -n $APP -g $RG --min-replicas 1 --max-replicas 1
 
 Both halves of this matter:
 
-- **`--max-replicas 1`** — every replica runs its own in-process background workers *and* runs
-  `prisma db push` against the shared database at startup. Two replicas means duplicate worker
-  runs (double emails, double SLA processing) and concurrent schema pushes racing each other.
+- **`--max-replicas 1`** — every replica runs its own in-process background workers *and* applies
+  database migrations at startup. Migrations take a lock, so they don't race, but two replicas
+  still means duplicate worker runs (double emails, double SLA processing).
 - **`--min-replicas 1`** — the default scale-to-zero stops the background workers when there is no
   HTTP traffic. Evidence-request reminders and SLA breach detection silently stop running.
 

@@ -140,7 +140,7 @@ docker compose up -d --build
 
 To manage `.env` entirely by hand, copy `.env.example` and set `POSTGRES_PASSWORD`, `AUTH_SECRET` (`openssl rand -base64 32`), and `CRON_SECRET` (`openssl rand -hex 32`). All three are required — `docker compose up` refuses to start without them.
 
-The app container applies the schema (`prisma db push`) on every start and seeds the database when it's empty, or whenever `SEED_ON_STARTUP=true`. There is no separate migration step to run by hand.
+The app container applies pending database migrations on every start and seeds the database when it's empty, or whenever `SEED_ON_STARTUP=true`. There is no separate migration step to run by hand.
 
 ### Verify it's up
 

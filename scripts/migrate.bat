@@ -5,7 +5,7 @@ echo Building test container...
 docker-compose build test
 
 echo Running migrations...
-docker-compose run --rm test npx prisma migrate deploy
+docker-compose run --rm test npm run db:migrate
 
 echo.
 echo Migrations completed!

@@ -42,19 +42,27 @@ When testing with Playwright MCP, the app runs at `http://localhost` via Docker 
 ### Database Operations
 
 ```bash
-# Push schema changes (inside container)
-# Prisma 7 reads the datasource URL from prisma.config.ts by default; pass --url
-# explicitly so the command also works in the runner (which doesn't ship the config file).
-docker exec betterthanspreadsheetsGRC-app sh -c 'prisma db push --accept-data-loss --schema ./prisma/schema.prisma --url "$DATABASE_URL"'
+# After editing prisma/schema.prisma, create a migration. Review the SQL, then commit it.
+docker compose run --rm test npx prisma migrate dev --name describe-the-change
 
 # Generate Prisma client (requires rebuild for standalone image)
 docker compose up -d --build
 ```
 
-### Manual data migrations (`prisma/migrations-manual/`)
+- Every schema change needs a migration. CI fails if `prisma/migrations/` and `schema.prisma` differ.
+- Prisma writes a rename as a drop plus an add, which loses the data. Edit the SQL to
+  `RENAME` instead, and put any backfill in the same migration.
+- Never edit a migration that has been merged, or `prisma/baseline/`. Add a new migration.
+- Don't use `prisma db push` on a database you want to keep: the next migration will
+  fail on the tables it already made.
 
-Schema is applied automatically (`prisma db push` in `docker-entrypoint.sh`), but
-**data** migrations in `prisma/migrations-manual/` are NOT run by the entrypoint,
+The container applies migrations on start through `prisma/migrate.mjs`, which also
+brings in databases created before migrations existed (see "Updating" in INSTALL.md).
+
+### Older manual data migrations (`prisma/migrations-manual/`)
+
+These predate `prisma/migrations/`; put new data changes there instead. The scripts
+in `prisma/migrations-manual/` are NOT run by the entrypoint,
 by the seed, or by anything else. Deploying an image does not apply them — an
 operator must run them once per environment, and each has a runbook in `docs/`:
 

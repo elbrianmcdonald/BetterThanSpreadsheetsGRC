@@ -141,7 +141,7 @@ If you already run PostgreSQL on the host (or on another reachable server), you 
 
 ### Step 1 — Prepare a dedicated database
 
-**Do not reuse a database that contains data you can't afford to lose.** The app runs `prisma db push --accept-data-loss` on every start and will reconcile the schema aggressively.
+**Do not reuse a database that contains data you can't afford to lose.** The app creates and changes tables in it on start.
 
 ```sql
 CREATE DATABASE btsgrc;
@@ -235,7 +235,7 @@ git pull
 docker compose up -d --build app
 ```
 
-Prisma `db push --accept-data-loss` runs against your external DB on every start. Keep this DB dedicated to the app.
+Pending database migrations are applied to your external DB on every start. Keep this DB dedicated to the app, and back it up before updating.
 
 ### Backup & restore
 
@@ -259,7 +259,7 @@ Your external DB is untouched; the containerized DB starts fresh.
 
 - **Firewalls** — host-based firewalls (UFW, firewalld, Windows Defender) often block the Docker bridge range. Whitelist the Postgres port for `172.16.0.0/12`.
 - **`host-gateway`** requires Docker Engine 20.10+ on Linux. Older engines need the literal host IP in `extra_hosts`.
-- **Schema drift** — `prisma db push --accept-data-loss` reconciles the schema every boot. Don't share the DB with other apps.
+- **Schema drift** — migrations expect the tables exactly as the app left them. Don't share the DB with other apps or change its schema by hand.
 - **Prisma client engine compatibility** — PostgreSQL 13–16 all work. Versions outside that range are untested.
 
 ---
@@ -500,7 +500,31 @@ git pull
 docker compose up -d --build
 ```
 
-The entrypoint script automatically runs database migrations on startup.
+Back up first (see below). The app applies any pending database migrations when it
+starts. If one fails, the app does not start; the reason is in
+`docker compose logs app`.
+
+### Upgrading a database from before migrations
+
+Older versions changed the database with `prisma db push` and kept no record of it.
+The first start of a newer version recognises such a database, adds anything it is
+missing, and records it as up to date. Your data stays in place.
+
+If that would lose data, or could (for example a leftover column that still holds
+values, or a new uniqueness rule), the app stops before changing anything and the log
+lists what it found. Then:
+
+1. Back up the database.
+2. If it lists `User.role`, `User.isPlatformAdmin` or `OrganizationMembership.role`,
+   follow `docs/runbook-role-consolidation-deploy.md`. If it is about mapping types, run
+   `prisma/migrations-manual/2026-07-07-olir-mapping-types.sql`. Then start the app again.
+3. Otherwise, copy out anything you want to keep. To accept the listed losses:
+
+   ```bash
+   docker compose run --rm --entrypoint prisma app \
+     db push --accept-data-loss --schema prisma/baseline/schema.prisma
+   docker compose up -d
+   ```
 
 ---
 
