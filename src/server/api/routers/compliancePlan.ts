@@ -491,7 +491,7 @@ export const compliancePlanRouter = createTRPCRouter({
   /** List the org's users for the Evidence Request recipient picker (FR20). */
   listOrgUsers: organizationProcedure.query(async ({ ctx }) => {
     return ctx.db.user.findMany({
-      where: { organizationId: ctx.organizationId! },
+      where: { organizationId: ctx.organizationId!, disabledAt: null },
       select: { id: true, name: true, email: true },
       orderBy: { name: "asc" },
     });

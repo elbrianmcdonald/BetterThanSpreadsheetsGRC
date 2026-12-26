@@ -1499,6 +1499,8 @@ model User {
   businessUnitId                          String? // Optional - user not yet assigned to BU
   // Story 3.7: Assigned framework codes for auditor role access control (AC19-AC21)
   assignedFrameworks                      String[]                    @default([])
+  // Set => the user cannot sign in, and existing sessions stop working.
+  disabledAt                              DateTime?
   createdAt                               DateTime                    @default(now())
   updatedAt                               DateTime
   Account                                 Account[]
@@ -1689,6 +1691,8 @@ enum AuditAction {
   CREATE_USER
   UPDATE_USER
   DELETE_USER
+  DISABLE_USER
+  ENABLE_USER
   UPDATE_ROLE
   UPDATE_USER_ROLE
   PASSWORD_RESET

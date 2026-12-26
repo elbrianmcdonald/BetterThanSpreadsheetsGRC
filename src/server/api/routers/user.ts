@@ -30,6 +30,7 @@ import {
   updateUserRoleSchema,
   updateAuditorFrameworksSchema,
   deleteUserSchema,
+  setUserDisabledSchema,
   getUserByIdSchema,
   listUsersSchema,
   bulkUpdateBusinessUnitSchema,
@@ -190,6 +191,7 @@ export const userRouter = createTRPCRouter({
           email: true,
           platformRole: true,
           assignedFrameworks: true,
+          disabledAt: true,
           createdAt: true,
           updatedAt: true,
           // Story 7.0.4: Include business unit with parent for path display (AC1-AC3)
@@ -668,6 +670,58 @@ export const userRouter = createTRPCRouter({
     }),
 
   /**
+   * Disable or enable a user
+   *
+   * A disabled user keeps their records and history but cannot sign in, and any
+   * open session stops working on its next request.
+   *
+   * **Authorization:** Administrators only. Nobody can disable themselves, so at
+   * least one active administrator always remains.
+   */
+  setUserDisabled: adminProcedure
+    .input(setUserDisabledSchema)
+    .mutation(async ({ ctx, input }) => {
+      const user = await ctx.db.user.findFirst({
+        where: { id: input.id, organizationId: ctx.organizationId! },
+        select: { id: true, name: true, email: true, disabledAt: true },
+      });
+      if (!user) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "User not found in your organization",
+        });
+      }
+      if (user.id === ctx.session!.user.id) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot disable your own account",
+        });
+      }
+
+      if ((user.disabledAt !== null) !== input.disabled) {
+        await ctx.db.$transaction(async (tx) => {
+          await tx.user.update({
+            where: { id: user.id },
+            data: { disabledAt: input.disabled ? new Date() : null, updatedAt: new Date() },
+          });
+          await tx.auditLog.create({
+            data: {
+              id: randomUUID(),
+              organizationId: ctx.organizationId!,
+              userId: ctx.session!.user.id,
+              action: input.disabled ? "DISABLE_USER" : "ENABLE_USER",
+              entityType: "User",
+              entityId: user.id,
+              changes: { user: { name: user.name, email: user.email } },
+            },
+          });
+        });
+      }
+
+      return { id: user.id, disabled: input.disabled };
+    }),
+
+  /**
    * Update Auditor Frameworks
    *
    * Specialized procedure for managing framework assignments for AUDITOR role users.
@@ -816,6 +870,7 @@ export const userRouter = createTRPCRouter({
         where: {
           organizationId: ctx.organizationId!, // CRITICAL: Multi-tenant isolation
           platformRole: null,
+          disabledAt: null,
           ...searchFilter,
         },
         select: {
@@ -992,6 +1047,7 @@ export const userRouter = createTRPCRouter({
       const users = await ctx.db.user.findMany({
         where: {
           organizationId: ctx.organizationId!, // CRITICAL: Multi-tenant isolation
+          disabledAt: null,
           ...searchFilter,
         },
         select: {

@@ -92,9 +92,10 @@ describe("Epic 1 — Story 1.3 switch session claim + audit", () => {
   it("JWT update refuses to switch into an org the user cannot access (FR9, NFR5)", async () => {
     const token = { id: userBoth.id, organizationId: orgA.id, role: UserRole.ADMINISTRATOR };
     const result = await callJwt({ token, trigger: "update", session: { organizationId: orgC.id } });
-    // Claim unchanged — the forged target is rejected server-side
+    // Still in A — the forged target is rejected server-side
     expect(result.organizationId).toBe(orgA.id);
-    expect(result.role).toBe(UserRole.ADMINISTRATOR);
+    // The stale role in the token is replaced by the one in the database
+    expect(result.role).toBe(UserRole.BUSINESS_USER);
   });
 
   it("session callback surfaces platformRole for UI gating (Story 3.3)", async () => {

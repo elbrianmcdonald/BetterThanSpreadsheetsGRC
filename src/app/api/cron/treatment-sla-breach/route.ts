@@ -58,9 +58,12 @@ export async function POST(request: NextRequest) {
 /**
  * GET /api/cron/treatment-sla-breach
  *
- * Health check and stats endpoint for the cron job.
+ * Stats across all organizations, so it needs the cron secret too.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const denied = verifyCronRequest(request);
+  if (denied) return denied;
+
   try {
     const stats = await getTreatmentSlaBreachStats();
 

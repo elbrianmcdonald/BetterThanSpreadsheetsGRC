@@ -28,11 +28,13 @@ export async function resolveActiveRole(
 ): Promise<UserRole | null> {
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { platformRole: true },
+    select: { platformRole: true, disabledAt: true },
   });
 
+  if (!user || user.disabledAt) return null;
+
   // Staff (platform-scoped) authority applies to every existing organization.
-  if (user?.platformRole) {
+  if (user.platformRole) {
     const org = await db.organization.findUnique({
       where: { id: organizationId },
       select: { id: true },
@@ -48,6 +50,52 @@ export async function resolveActiveRole(
   });
   if (membership) return UserRole.BUSINESS_USER;
 
+  return null;
+}
+
+/**
+ * What a signed-in user may do right now, read from the database so that role
+ * changes, removed memberships and disabled accounts apply to open sessions.
+ *
+ * Prefers `organizationId`, then the user's home organization, then any other
+ * company they belong to. Returns `null` when the user has no access at all.
+ */
+export async function resolveSessionAccess(
+  db: PrismaClient,
+  userId: string,
+  organizationId: string | null | undefined,
+) {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: {
+      organizationId: true,
+      platformRole: true,
+      disabledAt: true,
+      assignedFrameworks: true,
+      OrganizationMembership: {
+        select: { organizationId: true },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+  if (!user || user.disabledAt) return null;
+
+  const candidates = new Set([
+    organizationId,
+    user.organizationId,
+    ...user.OrganizationMembership.map((m) => m.organizationId),
+  ]);
+  for (const candidate of candidates) {
+    const role = candidate && (await resolveActiveRole(db, userId, candidate));
+    if (role) {
+      return {
+        organizationId: candidate,
+        role,
+        platformRole: user.platformRole,
+        assignedFrameworks: user.assignedFrameworks,
+      };
+    }
+  }
   return null;
 }
 

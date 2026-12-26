@@ -28,7 +28,7 @@ import type { Readable } from "stream";
 
 // Storage configuration
 const DEFAULT_UPLOAD_DIR = process.env.NODE_ENV === "production" ? "/app/uploads" : "./uploads";
-const UPLOAD_DIR = env.UPLOAD_DIR ?? DEFAULT_UPLOAD_DIR;
+export const UPLOAD_DIR = env.UPLOAD_DIR ?? DEFAULT_UPLOAD_DIR;
 
 // Minimum required disk space (100MB buffer)
 const MIN_DISK_SPACE_BYTES = 100 * 1024 * 1024;

@@ -18,6 +18,7 @@ import { DeleteUserDialog } from "./DeleteUserDialog";
 import { ProtectedElement } from "@/components/rbac";
 import { UserRole } from "@prisma/client";
 import { useSession } from "next-auth/react";
+import toast from "react-hot-toast";
 
 export function UserList() {
   const { data: session } = useSession();
@@ -30,6 +31,14 @@ export function UserList() {
   const { data, isLoading, error, refetch, isFetching } = api.user.listUsers.useQuery({
     skip: currentPage * pageSize,
     take: pageSize,
+  });
+
+  const setDisabled = api.user.setUserDisabled.useMutation({
+    onSuccess: ({ disabled }) => {
+      toast.success(disabled ? "User disabled and signed out" : "User enabled");
+      void refetch();
+    },
+    onError: (err) => toast.error(err.message),
   });
 
   const totalPages = data ? Math.ceil(data.total / pageSize) : 0;
@@ -155,6 +164,11 @@ export function UserList() {
               <tr key={user.id} className="hover:bg-gray-50">
                 <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900 sm:pl-6">
                   {user.name || "(No name)"}
+                  {user.disabledAt && (
+                    <span className="ml-2 rounded bg-gray-200 px-1.5 py-0.5 text-xs font-medium text-gray-700">
+                      Disabled
+                    </span>
+                  )}
                 </td>
                 <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
                   {user.email}
@@ -173,6 +187,17 @@ export function UserList() {
                     >
                       Edit
                     </button>
+                    {user.id !== session?.user?.id && (
+                      <button
+                        onClick={() =>
+                          setDisabled.mutate({ id: user.id, disabled: !user.disabledAt })
+                        }
+                        className="text-blue-600 hover:text-blue-900 mr-4"
+                        disabled={setDisabled.isPending}
+                      >
+                        {user.disabledAt ? "Enable" : "Disable"}
+                      </button>
+                    )}
                     <button
                       onClick={() => setDeletingUserId(user.id)}
                       className="text-red-600 hover:text-red-900"

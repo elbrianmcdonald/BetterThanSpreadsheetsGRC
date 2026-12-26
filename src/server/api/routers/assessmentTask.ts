@@ -546,6 +546,7 @@ export const assessmentTaskRouter = createTRPCRouter({
         organizationId: ctx.organizationId,
         // ASSIGNEE_ROLES are staff roles (ANALYST/MANAGER) — carried on platformRole.
         platformRole: { in: ASSIGNEE_ROLES },
+        disabledAt: null,
       },
       select: {
         id: true,

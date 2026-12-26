@@ -14,8 +14,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { spawn } from "child_process";
 import { mkdtemp, rm, writeFile, readFile, symlink, stat } from "fs/promises";
 import { tmpdir } from "os";
-import { join } from "path";
+import { join, resolve } from "path";
 import { auth } from "@/server/auth";
+import { UPLOAD_DIR } from "@/server/services/file-storage";
+import { PREVIOUS_SCHEMA } from "@/server/services/restore.service";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -69,7 +71,12 @@ export async function GET(_req: NextRequest) {
   let archivePath: string | null = null;
   try {
     // 1. pg_dump plain-text SQL (portable, human-inspectable on restore).
-    const dump = await execCapture("pg_dump", ["--no-owner", "--no-privileges", databaseUrl]);
+    const dump = await execCapture("pg_dump", [
+      "--no-owner",
+      "--no-privileges",
+      `--exclude-schema=${PREVIOUS_SCHEMA}`,
+      databaseUrl,
+    ]);
     if (dump.code !== 0) {
       throw new Error(`pg_dump failed: ${dump.stderr || "unknown error"}`);
     }
@@ -79,9 +86,10 @@ export async function GET(_req: NextRequest) {
     //    archive the whole staging tree in one go. BusyBox's tar (Alpine)
     //    doesn't support multiple -C flags, so we assemble the layout first
     //    and use -h to dereference the symlink into the archive.
-    const uploadsStat = await stat("/app/uploads").catch(() => null);
+    const uploadDir = resolve(UPLOAD_DIR);
+    const uploadsStat = await stat(uploadDir).catch(() => null);
     if (uploadsStat?.isDirectory()) {
-      await symlink("/app/uploads", join(stageDir, "uploads"));
+      await symlink(uploadDir, join(stageDir, "uploads"));
     }
     archivePath = join(tmpdir(), `btsgrc-backup-archive-${Date.now()}.tar.gz`);
     const tarResult = await execCapture(

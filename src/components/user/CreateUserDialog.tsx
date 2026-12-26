@@ -91,6 +91,7 @@ export function CreateUserDialog({
                       ? newUser.role
                       : null,
                   assignedFrameworks: newUser.assignedFrameworks ?? [], // Story 3.8
+                  disabledAt: null,
                   createdAt: new Date(),
                   updatedAt: new Date(),
                   // Story 7.0.4: Add businessUnit fields for type compatibility

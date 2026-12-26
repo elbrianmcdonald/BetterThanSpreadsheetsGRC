@@ -13,8 +13,9 @@ import {
 } from "@/server/db/middleware/organization-filter";
 import { createAuditLog } from "@/server/services/audit-log.service";
 import { cronJobResponse } from "@/lib/cron-response";
-import { POST as findingCron } from "@/app/api/cron/finding-sla-breach/route";
-import { POST as treatmentCron } from "@/app/api/cron/treatment-sla-breach/route";
+import { env } from "@/env";
+import { GET as findingStats, POST as findingCron } from "@/app/api/cron/finding-sla-breach/route";
+import { GET as treatmentStats, POST as treatmentCron } from "@/app/api/cron/treatment-sla-breach/route";
 
 const orgA = `ctx-a-${randomUUID()}`;
 const orgB = `ctx-b-${randomUUID()}`;
@@ -183,6 +184,24 @@ describe("SLA breach jobs", () => {
           where: { organizationId, action: "RISK_TREATMENT_SLA_BREACHED" },
         })
       ).toBe(1);
+    }
+  });
+
+  it.each([
+    ["finding", findingStats],
+    ["treatment", treatmentStats],
+  ])("requires the cron secret to read %s SLA statistics", async (_, getStats) => {
+    const testEnv = env as { CRON_SECRET?: string };
+    testEnv.CRON_SECRET = "s".repeat(32);
+    try {
+      expect((await getStats(request())).status).toBe(401);
+      const authorized = request();
+      authorized.headers.set("authorization", `Bearer ${testEnv.CRON_SECRET}`);
+      const response = await getStats(authorized);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveProperty("stats");
+    } finally {
+      delete testEnv.CRON_SECRET;
     }
   });
 

@@ -118,6 +118,12 @@ export const deleteUserSchema = z.object({
 
 export type DeleteUserInput = z.infer<typeof deleteUserSchema>;
 
+/** Disable a user (blocks sign-in and ends open sessions) or enable them again. */
+export const setUserDisabledSchema = z.object({
+  id: z.string().uuid("Invalid user ID format"),
+  disabled: z.boolean(),
+});
+
 /**
  * Get User By ID Schema
  *

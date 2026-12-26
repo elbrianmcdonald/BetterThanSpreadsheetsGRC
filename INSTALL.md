@@ -538,8 +538,9 @@ Sign in as an organization admin and go to **Administration → Backups** (`/adm
   Postgres dump (`db.sql`) plus all uploaded evidence files (`uploads/`). Saved
   directly to your browser; nothing is persisted on the server.
 - **Restore from backup** — upload a previously downloaded archive. The app
-  drops and recreates the `public` schema before applying the dump and replaces
-  the uploads volume with the archive's contents.
+  replaces the database and the uploads volume with the archive's contents, and
+  upgrades a backup from an older version. If anything fails, it puts the current
+  data back. While it runs, the database and uploads need room for both copies.
 
 > **Restore is destructive.** It replaces the entire database and the uploads
 > volume. Active sessions are invalidated — you'll be bounced to `/login` and
@@ -566,6 +567,10 @@ To restore the database:
 docker exec -i betterthanspreadsheetsGRC-postgres \
   psql -U postgres betterthanspreadsheetsGRC < backup.sql
 ```
+
+If the app is killed in the middle of a restore from the UI, the replaced data is still
+in the database schema `btsgrc_before_restore` and in `.restore-previous` in the uploads
+volume. Copy it out before starting another restore, which deletes both.
 
 ---
 

@@ -659,6 +659,7 @@ export const evidenceRequestRouter = createTRPCRouter({
         where: {
           organizationId: ctx.organizationId!,
           id: { not: ctx.session!.user.id }, // Exclude self
+          disabledAt: null,
         },
         select: {
           id: true,

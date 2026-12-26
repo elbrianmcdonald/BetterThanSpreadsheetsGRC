@@ -5,7 +5,7 @@ import { UserRole } from "@prisma/client";
 
 import { db } from "@/server/db";
 import { env } from "@/env";
-import { resolveActiveRole } from "@/server/services/organization/access";
+import { resolveActiveRole, resolveSessionAccess } from "@/server/services/organization/access";
 import { verifyPassword } from "@/server/services/auth/passwordService";
 import {
   isRateLimited,
@@ -136,21 +136,17 @@ export const authConfig = {
 
         // Role Consolidation Epic 2: role is derived — platformRole for staff, or
         // BUSINESS_USER via org membership. No stored User.role.
-        const activeRole =
-          (await resolveActiveRole(db, user.id, user.organizationId)) ??
-          UserRole.BUSINESS_USER;
+        const access = await resolveSessionAccess(db, user.id, user.organizationId);
+        if (!access) {
+          throw new Error('This account is disabled or has no company access');
+        }
 
         // Return user object (NextAuth will create session)
         return {
           id: user.id,
           email: user.email,
           name: user.name,
-          role: activeRole,
-          organizationId: user.organizationId,
-          // Story 3.7: Include assigned frameworks for auditor role access control
-          assignedFrameworks: user.assignedFrameworks ?? [],
-          // Role Consolidation Epic 2: staff platform role (all-org authority)
-          platformRole: user.platformRole ?? null,
+          ...access,
         };
       },
     }),
@@ -189,12 +185,23 @@ export const authConfig = {
         token.organizationId = user.organizationId;
         // Story 3.7: Include assigned frameworks for auditor role access control
         token.assignedFrameworks = user.assignedFrameworks ?? [];
+        return token;
       }
+
+      // Tokens live for 24 hours, so never trust the access stored in them. This runs
+      // on every request that reads the session; returning null signs the user out.
+      const access = await resolveSessionAccess(
+        db,
+        token.id as string,
+        token.organizationId as string,
+      );
+      if (!access) return null;
+      Object.assign(token, access);
 
       // Multi-Tenancy Epic 1 (Story 1.3): the client calls `update({ organizationId })`
       // to switch companies. Re-validate access server-side here (NFR5) — a forged
       // target the user cannot access is ignored, leaving the claim unchanged.
-      if (trigger === "update" && token.id) {
+      if (trigger === "update") {
         const requestedOrgId = (session as { organizationId?: string } | undefined)
           ?.organizationId;
         if (requestedOrgId && requestedOrgId !== token.organizationId) {
