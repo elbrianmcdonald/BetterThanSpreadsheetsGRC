@@ -14,12 +14,11 @@ import {
 } from "@prisma/client";
 import { env } from "@/env";
 import { can } from "@/lib/auth/roles";
+import { daysFromNow } from "@/lib/sla-settings";
 import { isBackupOverdue, listAutomaticBackups } from "@/server/services/backup.service";
 import { PUBLISHED_FINDINGS_AND } from "@/server/services/findingVisibility";
+import { getSlaSettings } from "@/server/services/sla-settings.service";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const TREATMENT_WARNING_DAYS = 3;
-const ASSIGNMENT_WARNING_DAYS = 7;
 const MAX_PER_KIND = 50;
 
 export interface NotificationItem {
@@ -36,7 +35,8 @@ export async function getNotifications(
   now = new Date(),
 ): Promise<{ risksToReview: number; items: NotificationItem[] }> {
   const { organizationId } = user;
-  const within = (days: number) => ({ lte: new Date(now.getTime() + days * DAY_MS) });
+  const { atRiskDays, assignmentWarningDays } = await getSlaSettings(db, organizationId);
+  const within = (days: number) => ({ lte: daysFromNow(days, now) });
   const soonestFirst = { orderBy: { dueDate: "asc" as const }, take: MAX_PER_KIND };
   const mine = { email: { equals: user.email ?? "", mode: "insensitive" as const }, isActive: true };
 
@@ -50,7 +50,7 @@ export async function getNotifications(
         where: {
           organizationId,
           completedAt: null,
-          dueDate: within(TREATMENT_WARNING_DAYS),
+          dueDate: within(atRiskDays),
           risk: { status: { not: RiskStatus.CLOSED } },
           ...(can(user.role, "write")
             ? {}
@@ -70,7 +70,7 @@ export async function getNotifications(
           organizationId,
           assigneeId: user.id,
           status: { in: [FindingStatus.NEW, FindingStatus.TRIAGED, FindingStatus.NEEDS_INFO] },
-          dueDate: within(ASSIGNMENT_WARNING_DAYS),
+          dueDate: within(assignmentWarningDays),
           ...PUBLISHED_FINDINGS_AND,
         },
         select: { id: true, title: true, dueDate: true },
@@ -81,7 +81,7 @@ export async function getNotifications(
           organizationId,
           assignedToId: user.id,
           status: { in: [AssessmentTaskStatus.PENDING, AssessmentTaskStatus.IN_PROGRESS] },
-          dueDate: within(ASSIGNMENT_WARNING_DAYS),
+          dueDate: within(assignmentWarningDays),
         },
         select: { id: true, title: true, dueDate: true },
         ...soonestFirst,
@@ -90,7 +90,7 @@ export async function getNotifications(
         where: {
           userId: user.id,
           status: { in: ["PENDING", "IN_PROGRESS"] },
-          assessment: { organizationId, targetDate: within(ASSIGNMENT_WARNING_DAYS) },
+          assessment: { organizationId, targetDate: within(assignmentWarningDays) },
         },
         select: { id: true, assessment: { select: { id: true, name: true, targetDate: true } } },
         take: MAX_PER_KIND,
@@ -100,7 +100,7 @@ export async function getNotifications(
           organizationId,
           assessorId: user.id,
           status: { in: ["DRAFT", "IN_PROGRESS"] },
-          dueDate: within(ASSIGNMENT_WARNING_DAYS),
+          dueDate: within(assignmentWarningDays),
         },
         select: { id: true, name: true, dueDate: true },
         ...soonestFirst,
@@ -111,7 +111,7 @@ export async function getNotifications(
           recipientUserId: user.id,
           status: EvidenceRequestStatus.PENDING,
           deletedAt: null,
-          dueDate: within(ASSIGNMENT_WARNING_DAYS),
+          dueDate: within(assignmentWarningDays),
         },
         select: { id: true, instructions: true, dueDate: true },
         ...soonestFirst,

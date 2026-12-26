@@ -156,6 +156,8 @@ From here you can:
 
 - **Link a finding** — adding evidence, which may change the calculated score.
 - **Start Treatment** — record what you are doing about it, and start the treatment SLA clock.
+  The deadline follows the risk's severity; an administrator sets the days under
+  **Administration → SLAs & Due Dates**.
 - **Accept Risk** — a risk-level decision. Note that accepting a risk does **not** close the linked
   findings; they remain open observations. If the score later rises, the acceptance is flagged for
   re-review.
@@ -305,13 +307,12 @@ sidebar:
 | **Maturity** | Assessments → Maturity | Maturity scoring (NIST CSF, C2M2, OWASP SAMM) — distinct from compliance scoring. |
 | **Evidence** | Administration → Evidence | The evidence library, and the request/fulfil round trip. |
 | **Enterprise Risks** | Risk → Enterprise Risks | Top-level risk categories that individual risks roll up into. |
-| **Administration** | Administration | Users, business units, risk matrices, taxonomy, backups. Administrator only. |
+| **Administration** | Administration | Users, business units, risk matrices, SLAs and due dates, taxonomy, backups. Administrator only. |
 
 Two things worth knowing that aren't in the sidebar:
 
 - **Maturity assessments are empty on a fresh install.** The maturity *frameworks* ship with the
   product, but no assessments are seeded — so those screens look blank until you create one. That's
   expected, not a fault.
-- **Nothing runs the scheduled jobs for you.** Evidence-request reminders and SLA breach detection
-  only fire if your administrator has pointed a scheduler at the app's cron endpoints. If reminders
-  never arrive, that is the first thing to check — see [INSTALL.md](INSTALL.md#scheduling-cron-jobs).
+- **Evidence-request reminder emails need a scheduler.** They only go out if your administrator has
+  pointed one at the app's cron endpoints. (SLA checks run by themselves.) If reminders never arrive, that is the first thing to check — see [INSTALL.md](INSTALL.md#scheduling-cron-jobs).

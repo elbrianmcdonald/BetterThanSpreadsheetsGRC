@@ -18,6 +18,7 @@
  * @see Story 16.6: Risk Register Status Transitions
  */
 
+import { getSlaSettings } from "@/server/services/sla-settings.service";
 import { z } from "zod";
 import { RiskRegisterStatus, AuditAction, type Prisma } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
@@ -272,6 +273,7 @@ export const riskRegisterRouter = createTRPCRouter({
 
       // Story 16.5: Calculate SLA status for each entry (AC19)
       const now = new Date();
+      const { atRiskDays } = await getSlaSettings(ctx.db, organizationId);
       const serializedEntries = entries.map((entry) => {
         // Calculate SLA status
         let slaStatus: "on_track" | "at_risk" | "breached" | "no_sla" = "no_sla";
@@ -286,7 +288,7 @@ export const riskRegisterRouter = createTRPCRouter({
           if (diffDays < 0) {
             slaStatus = "breached";
             daysOverdue = Math.abs(diffDays);
-          } else if (diffDays <= 3) {
+          } else if (diffDays <= atRiskDays) {
             slaStatus = "at_risk";
             daysRemaining = diffDays;
           } else {

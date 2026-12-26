@@ -24,6 +24,7 @@ import { FindingHeader } from "@/components/findings/FindingHeader";
 import { FindingDetails } from "@/components/findings/FindingDetails";
 import { FindingSeverityPanel } from "@/components/findings/FindingSeverityPanel";
 import { FindingLinkedRisksSection } from "@/components/findings/FindingLinkedRisksSection";
+import { FindingSlaStatus } from "@/components/findings/FindingSlaStatus";
 import { FindingActions } from "@/components/findings/FindingActions";
 // Story 12.7: Finding-to-Control Linkage
 import { FindingLinkedControls } from "@/components/findings/FindingLinkedControls";
@@ -73,6 +74,8 @@ interface FindingData {
   affectedAssets: string[];
   evidenceIds: string[];
   assigneeId: string | null;
+  dueDate: Date | null;
+  slaBreached: boolean;
   duplicateOfId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -124,6 +127,8 @@ export function FindingDetailContent({
     }
   ) as { data: FindingData };
 
+  const { data: slaSettings } = api.slaSettings.get.useQuery();
+
   // Callback after status transition (e.g., accepting a finding)
   const handleTransitionComplete = () => {
     // Invalidate and refetch finding data
@@ -152,6 +157,17 @@ export function FindingDetailContent({
         createdAt={finding.createdAt}
         creator={finding.creator}
       />
+
+      {finding.dueDate && ["NEW", "TRIAGED", "NEEDS_INFO"].includes(finding.status) && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span>Due {new Date(finding.dueDate).toLocaleDateString()}</span>
+          <FindingSlaStatus
+            dueDate={finding.dueDate}
+            slaBreached={finding.slaBreached}
+            atRiskDays={slaSettings?.atRiskDays}
+          />
+        </div>
+      )}
 
       {/* AC13-AC18: Finding Details Section */}
       <FindingDetails

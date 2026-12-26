@@ -16,6 +16,7 @@
  * @module server/api/routers/compliance
  */
 
+import { getSlaSettings } from "@/server/services/sla-settings.service";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import {
@@ -859,7 +860,7 @@ export const complianceRouter = createTRPCRouter({
     .query(async ({ ctx }) => {
       const organizationId = ctx.organizationId!;
       const now = new Date();
-      const thresholdDays = 3; // At Risk threshold
+      const { atRiskDays } = await getSlaSettings(ctx.db, organizationId);
 
       // Get all active treatments (not completed)
       const activeTreatments = await ctx.db.riskTreatment.findMany({
@@ -906,7 +907,7 @@ export const complianceRouter = createTRPCRouter({
             title: treatment.risk.title,
             daysOverdue: Math.abs(daysRemaining),
           });
-        } else if (daysRemaining <= thresholdDays) {
+        } else if (daysRemaining <= atRiskDays) {
           atRisk++;
           atRiskRisks.push({
             id: treatment.risk.id,

@@ -41,6 +41,7 @@ import {
   Settings,
   Server,
   ScrollText,
+  CalendarClock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CompanySwitcher } from "@/components/layout/CompanySwitcher";
@@ -327,6 +328,12 @@ const NAV_SECTIONS: NavSection[] = [
         href: "/admin/risk-assessment-templates",
         label: "RA Templates",
         icon: <ClipboardList className="h-4 w-4" />,
+        roles: [UserRole.ADMINISTRATOR],
+      },
+      {
+        href: "/admin/due-dates",
+        label: "SLAs & Due Dates",
+        icon: <CalendarClock className="h-4 w-4" />,
         roles: [UserRole.ADMINISTRATOR],
       },
       {

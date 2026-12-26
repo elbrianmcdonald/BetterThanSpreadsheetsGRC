@@ -161,7 +161,7 @@ export function TreatmentDecisionClient({ riskId }: TreatmentDecisionClientProps
     staleTime: 5 * 60 * 1000,
   });
 
-  // Fetch version details for SLA days (AC4, AC11)
+  // Fetch version details for scoring
   const { data: versionData } = api.riskMatrix.getVersionForAssessment.useQuery(
     { id: defaultMatrix?.currentVersionId ?? "" },
     {
@@ -181,30 +181,9 @@ export function TreatmentDecisionClient({ riskId }: TreatmentDecisionClientProps
     },
   });
 
-  // Get SLA days from severity threshold (AC4, AC11)
-  const slaDays = useMemo(() => {
-    if (!risk) return null;
-
-    const severityLabel = risk.severity || risk.residualScoreLabel;
-    if (!severityLabel) return null;
-
-    // If version data available, use configured SLA days
-    if (versionData?.thresholds) {
-      const thresholds = versionData.thresholds as Threshold[];
-      const threshold = thresholds.find((t) => t.label === severityLabel);
-      if (threshold?.slaDays) return threshold.slaDays;
-    }
-
-    // Default SLA days based on severity if matrix not configured
-    const defaultSlaDays: Record<string, number> = {
-      Critical: 7,
-      High: 14,
-      Medium: 30,
-      Low: 90,
-      Info: 180,
-    };
-    return defaultSlaDays[severityLabel] ?? 30;
-  }, [risk, versionData]);
+  const { data: sla } = api.risk.getTreatmentSla.useQuery({ riskId }, { enabled: !!riskId });
+  // An accepted risk gets no deadline.
+  const slaDays = selectedType === "ACCEPT" ? null : (sla?.days ?? null);
 
   // Calculate due date (AC5, AC12)
   const dueDate = useMemo(() => {
@@ -263,7 +242,6 @@ export function TreatmentDecisionClient({ riskId }: TreatmentDecisionClientProps
       riskId,
       treatmentType: selectedType,
       justification: justification.trim() || `${selectedTreatment?.label} selected`,
-      slaDays: slaDays ?? undefined,
       // Treatment action details
       detail: detail.trim() || undefined,
       assignedToId: assignedToId ?? undefined,
@@ -398,8 +376,8 @@ export function TreatmentDecisionClient({ riskId }: TreatmentDecisionClientProps
             <Clock className="h-4 w-4" />
             <AlertDescription className="flex items-center justify-between">
               <span>
-                Based on the <strong>{risk.severity ?? "Medium"}</strong> severity, this risk has a{" "}
-                <strong>{slaDays}-day SLA</strong> for treatment.
+                The treatment SLA for <strong>{sla?.severity}</strong> severity is{" "}
+                <strong>{slaDays} days</strong>.
               </span>
               {dueDate && (
                 <span className="flex items-center gap-2 text-sm">

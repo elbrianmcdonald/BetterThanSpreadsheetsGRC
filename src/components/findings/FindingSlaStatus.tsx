@@ -10,11 +10,13 @@
 
 import { Badge } from "@/components/ui/badge";
 import { Clock, AlertTriangle, AlertCircle, CheckCircle2 } from "lucide-react";
+import { DEFAULT_SLA_SETTINGS } from "@/lib/sla-settings";
 import { differenceInDays, formatDistanceToNow, isPast } from "date-fns";
 
 interface FindingSlaStatusProps {
   dueDate: Date | string | null | undefined;
   slaBreached?: boolean;
+  atRiskDays?: number;
   showDaysRemaining?: boolean;
   size?: "sm" | "default";
 }
@@ -23,7 +25,8 @@ type SlaStatus = "on_track" | "at_risk" | "breached" | "no_sla";
 
 function getSlaStatus(
   dueDate: Date | string | null | undefined,
-  slaBreached?: boolean
+  slaBreached?: boolean,
+  atRiskDays = DEFAULT_SLA_SETTINGS.atRiskDays
 ): SlaStatus {
   if (!dueDate) return "no_sla";
 
@@ -36,7 +39,7 @@ function getSlaStatus(
 
   const daysRemaining = differenceInDays(due, now);
 
-  if (daysRemaining <= 3) {
+  if (daysRemaining <= atRiskDays) {
     return "at_risk";
   }
 
@@ -79,10 +82,11 @@ const statusConfig: Record<
 export function FindingSlaStatus({
   dueDate,
   slaBreached,
+  atRiskDays,
   showDaysRemaining = true,
   size = "default",
 }: FindingSlaStatusProps) {
-  const status = getSlaStatus(dueDate, slaBreached);
+  const status = getSlaStatus(dueDate, slaBreached, atRiskDays);
   const config = statusConfig[status];
 
   const getDaysText = () => {

@@ -24,6 +24,8 @@ import {
   requireRole,
 } from "@/server/api/trpc";
 import { READ_ROLES, WRITE_ROLES, ADMIN_ROLES } from "@/lib/auth/roles";
+import { daysFromNow } from "@/lib/sla-settings";
+import { findingDueDate, getSlaSettings } from "@/server/services/sla-settings.service";
 import { generateIdentifier } from "@/server/services/identifierService";
 import { createAuditLog } from "@/server/services/audit-log.service";
 import {
@@ -878,13 +880,20 @@ export const findingRouter = createTRPCRouter({
       // (risk links, threat steps/objectives, org-control links, remediation
       // options) commit atomically - a failure anywhere rolls back the whole
       // create instead of leaving an orphaned half-populated finding.
+      // Matrix scoring overrides the categorical severity when present.
+      const severity = scoring.severity ?? findingData.severity;
+      const severityLabel = scoring.severityLabel ?? findingData.severityLabel;
+      // A finding raised in a risk assessment gets its due date on approval.
+      const dueDate = discoveryProjectId
+        ? null
+        : findingDueDate(await getSlaSettings(ctx.db, organizationId), { severity, severityLabel });
       const finding = await ctx.db.$transaction(async (tx) => {
       const created = await tx.finding.create({
         data: {
           ...findingData,
-          // Matrix scoring overrides the categorical severity when present.
-          severity: scoring.severity ?? findingData.severity,
-          severityLabel: scoring.severityLabel ?? findingData.severityLabel,
+          severity,
+          severityLabel,
+          dueDate,
           matrixVersionId: scoring.matrixVersionId,
           inherentLikelihood:
             scoring.inherentLikelihood !== null
@@ -1562,7 +1571,10 @@ export const findingRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const organizationId = ctx.organizationId!;
       const now = new Date();
-      const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+      const atRiskUntil = daysFromNow(
+        (await getSlaSettings(ctx.db, organizationId)).atRiskDays,
+        now,
+      );
 
       // Build where clause based on SLA status filter. Unpublished assessment
       // findings don't accrue register SLA visibility (2026-07-06).
@@ -1584,13 +1596,13 @@ export const findingRouter = createTRPCRouter({
       } else if (input.slaStatus === "at_risk") {
         whereClause = {
           ...whereClause,
-          dueDate: { gte: now, lte: threeDaysFromNow },
+          dueDate: { gte: now, lte: atRiskUntil },
           slaBreached: false,
         };
       } else if (input.slaStatus === "on_track") {
         whereClause = {
           ...whereClause,
-          dueDate: { gt: threeDaysFromNow },
+          dueDate: { gt: atRiskUntil },
           slaBreached: false,
         };
       }

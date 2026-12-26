@@ -294,7 +294,8 @@ export function ThresholdEditor({
         <div>
           <CardTitle className="text-lg font-medium">Risk Thresholds</CardTitle>
           <CardDescription>
-            Define score ranges for each risk level
+            Define score ranges for each risk level. Days set in Administration → SLAs &amp; Due
+            Dates are used instead of the SLA days here.
           </CardDescription>
         </div>
         {!readOnly && (

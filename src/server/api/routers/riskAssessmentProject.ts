@@ -25,6 +25,8 @@ import {
 } from "@/lib/notifications";
 import { generateIdentifier } from "@/server/services/identifierService";
 import { recomputeRiskScore } from "@/server/services/riskScore";
+import { daysFromNow, monthsFromNow } from "@/lib/sla-settings";
+import { findingDueDate, getSlaSettings } from "@/server/services/sla-settings.service";
 import { normalizeLayout } from "@/components/deliverable/execSummaryLayout";
 
 // =============================================================================
@@ -1331,19 +1333,17 @@ export const riskAssessmentProjectRouter = createTRPCRouter({
       const riskCount = assessment.discoveredRisks.length;
 
       // Calculate reassessment due date based on highest severity risk
-      // HIGH: 12 months, MEDIUM: 18 months, LOW: 24 months
-      let reassessmentMonths = 12; // Default
-      const severities = assessment.discoveredRisks.map(r => r.severity);
-      if (severities.includes("HIGH")) {
-        reassessmentMonths = 12;
-      } else if (severities.includes("MEDIUM")) {
-        reassessmentMonths = 18;
-      } else if (severities.includes("LOW")) {
-        reassessmentMonths = 24;
-      }
+      const slaSettings = await getSlaSettings(ctx.db, ctx.organizationId);
+      const severities = assessment.discoveredRisks.map((r) => r.severity);
+      const highest =
+        (["HIGH", "MEDIUM", "LOW"] as const).find((s) => severities.includes(s)) ?? "HIGH";
+      const reassessmentDueDate = monthsFromNow(slaSettings.reassessmentMonths[highest], now);
 
-      const reassessmentDueDate = new Date(now);
-      reassessmentDueDate.setMonth(reassessmentDueDate.getMonth() + reassessmentMonths);
+      // The SLA clock of a finding starts when approval puts it in the register.
+      const findingsToPublish = await ctx.db.finding.findMany({
+        where: { discoveryProjectId: id, discoveryStatus: "PENDING", dueDate: null },
+        select: { id: true, severity: true, severityLabel: true },
+      });
 
       // Execute all updates in a single transaction
       const [updatedProject] = await ctx.db.$transaction([
@@ -1396,6 +1396,12 @@ export const riskAssessmentProjectRouter = createTRPCRouter({
           data: {
             discoveryStatus: "PUBLISHED",
           },
+        }),
+        ...findingsToPublish.flatMap((finding) => {
+          const dueDate = findingDueDate(slaSettings, finding);
+          return dueDate
+            ? [ctx.db.finding.update({ where: { id: finding.id }, data: { dueDate } })]
+            : [];
         }),
       ]);
 
@@ -1642,17 +1648,15 @@ export const riskAssessmentProjectRouter = createTRPCRouter({
         });
       }
 
-      // Calculate default due date (2 weeks from now)
-      const defaultDueDate = new Date();
-      defaultDueDate.setDate(defaultDueDate.getDate() + 14);
-
       // Create the reassessment
       const reassessment = await ctx.db.riskAssessmentProject.create({
         data: {
           id: randomUUID(),
           organizationId: ctx.organizationId,
           subject: subject || `Reassessment of: ${parentAssessment.subject}`,
-          dueDate: dueDate || defaultDueDate,
+          dueDate:
+            dueDate ??
+            daysFromNow((await getSlaSettings(ctx.db, ctx.organizationId)).riskAssessmentDays),
           assigneeId: assignToSelf ? ctx.session.user.id : null,
           createdById: ctx.session.user.id,
           status: AssessmentProjectStatus.IN_PROGRESS,
