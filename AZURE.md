@@ -408,17 +408,17 @@ server's firewall must allow Azure services (or the Container App's outbound IPs
 |---|---|---|
 | `AUTH_URL` | — | Public base URL, e.g. `https://grc.example.com`. Set this if auth callbacks land on the wrong host. |
 | `SEED_ON_STARTUP` | `false` | Seeds frameworks + demo data. The app also self-seeds when the DB has no users. Remove after first boot. |
-| `EMAIL_PROVIDER` | `console` | `sendgrid`, `ses`, or `console`. **`console` mode shows password-reset links on screen** — do not leave it on a public deployment. |
+| `EMAIL_PROVIDER` | `console` | `sendgrid`, `ses`, or `console`. With `console` no email is sent, and password-reset links go to the container log. |
 | `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | — | Sender identity. |
 | `SENDGRID_API_KEY` | — | Required when `EMAIL_PROVIDER=sendgrid`. Use a secret. |
 | `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY` | — | Required when `EMAIL_PROVIDER=ses`. Use secrets. |
 | `ENABLE_MALWARE_SCAN`, `CLAMAV_HOST`, `CLAMAV_PORT` | off | ClamAV evidence scanning; needs a reachable ClamAV service. |
-| `WORKER_ENABLED` | `true` | Set `false` to disable in-process background workers. |
+| `WORKER_ENABLED` | `true` | Set `false` to disable in-process background workers, including the daily SLA check and the weekly backup. |
+| `BACKUP_DIR` | `/app/backups` | Where the weekly backups go. Mount persistent storage there, or they are lost when the container is replaced. |
 | `WORKER_INTERVAL` | `30000` | Worker tick, in milliseconds. |
 
-> `docker-compose.yml` spells two of these differently (`ENABLE_CLAMAV`, `NEXTAUTH_URL`). The app
-> reads **`ENABLE_MALWARE_SCAN`** and **`AUTH_URL`**. Use the names in this table — the Compose
-> spellings are silently ignored.
+> `docker-compose.yml` sets `ENABLE_CLAMAV`, but the app reads **`ENABLE_MALWARE_SCAN`**; the Compose
+> spelling is silently ignored. For `AUTH_URL`, the older name `NEXTAUTH_URL` works too.
 
 ---
 
@@ -452,7 +452,7 @@ Both halves of this matter:
   database migrations at startup. Migrations take a lock, so they don't race, but two replicas
   still means duplicate worker runs (double emails, double SLA processing).
 - **`--min-replicas 1`** — the default scale-to-zero stops the background workers when there is no
-  HTTP traffic. Evidence-request reminders and SLA breach detection silently stop running.
+  HTTP traffic. SLA checks and weekly backups silently stop running.
 
 If you need real horizontal scaling, set `WORKER_ENABLED=false` and drive the work through the cron
 endpoints instead (below).
@@ -580,10 +580,10 @@ A `401` means the job's `CRON_SECRET` does not match the app's.
 | `Invalid environment variables` in an instrumentation-hook stack trace | A required var is missing. On older images it is not named — assume `CRON_SECRET`. See [Emergency](#emergency-the-container-wont-start). |
 | Container starts, then the revision never goes healthy | Health probe cannot reach the app. Ingress target port must be **3000**, and `HOSTNAME=0.0.0.0` must be set on older images. |
 | Prisma connection errors at startup | `DATABASE_URL` is wrong, missing `?sslmode=require`, or the Postgres firewall blocks the Container App. |
-| App is healthy but reminders/SLA never fire | No scheduler is hitting `/api/cron/*`, or the app scaled to zero. Set `--min-replicas 1`. |
+| App is healthy but SLA checks or evidence reminders never run | The app scaled to zero, or (reminders only) no scheduler is hitting `/api/cron/*`. Set `--min-replicas 1`. |
 | Duplicate emails, SLA flags flipping twice | More than one replica running background workers. Set `--max-replicas 1`. |
 | `401` from a cron endpoint | The caller's `CRON_SECRET` does not match the app's. |
-| Password-reset links appear on screen | `EMAIL_PROVIDER=console`. Configure `sendgrid` or `ses`. |
+| "Forgot password" says to ask an administrator | `EMAIL_PROVIDER=console`. Configure `sendgrid` or `ses`. |
 | Deployed a new image but nothing changed | You reused a tag. Container Apps keys revisions off the image reference — use a new tag. |
 
 ---

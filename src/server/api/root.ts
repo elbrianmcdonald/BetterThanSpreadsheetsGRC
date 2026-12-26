@@ -63,6 +63,7 @@ import { biaSystemContingencyRouter } from "@/server/api/routers/biaSystemContin
 import { deliverableRouter } from "@/server/api/routers/deliverable";
 import { engagementRouter } from "@/server/api/routers/engagement";
 import { pathwayRouter } from "@/server/api/routers/pathway";
+import { notificationRouter } from "@/server/api/routers/notification";
 import { actionPlanRouter } from "@/server/api/routers/actionPlan";
 import { createCallerFactory, createTRPCRouter } from "@/server/api/trpc";
 
@@ -137,6 +138,7 @@ export const appRouter = createTRPCRouter({
   deliverable: deliverableRouter, // Story 17.1: Consulting Deliverable Shell + PDF export
   engagement: engagementRouter, // Epic 18: Consulting Engagement wrapper (polymorphic over assessments)
   pathway: pathwayRouter, // Epic 19: Exploitation Pathway (per-assessment, findings + risks)
+  notification: notificationRouter, // What the bell and the Review Queue count show
   actionPlan: actionPlanRouter, // Remediation Roadmap: per-assessment Action Plan initiatives
 });
 

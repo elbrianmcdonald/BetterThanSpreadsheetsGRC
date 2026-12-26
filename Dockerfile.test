@@ -8,6 +8,7 @@ RUN apk add --no-cache openssl
 
 # Copy package files
 COPY package.json package-lock.json ./
+COPY vendor ./vendor
 COPY prisma ./prisma
 
 # Install all dependencies (including devDependencies for testing)

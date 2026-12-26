@@ -419,7 +419,7 @@ export const userRouter = createTRPCRouter({
           ...(input.businessUnitId !== undefined
             ? { businessUnitId: input.businessUnitId }
             : {}),
-          ...(hashedPw ? { hashedPassword: hashedPw } : {}),
+          ...(hashedPw ? { hashedPassword: hashedPw, passwordChangedAt: new Date() } : {}),
         },
         select: {
           id: true,

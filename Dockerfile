@@ -10,6 +10,7 @@ ENV SKIP_ENV_VALIDATION=true
 
 # Copy package files
 COPY package.json package-lock.json ./
+COPY vendor ./vendor
 
 # Copy Prisma schema (needed for postinstall prisma generate)
 COPY prisma ./prisma
@@ -90,8 +91,8 @@ COPY --from=builder /app/CHANGELOG.md ./CHANGELOG.md
 COPY docker-entrypoint.sh ./
 RUN sed -i 's/\r$//' docker-entrypoint.sh && chmod +x docker-entrypoint.sh
 
-# Create uploads directory with proper permissions
-RUN mkdir -p /app/uploads && chown -R nextjs:nodejs /app/uploads
+# Create the uploads and automatic-backups directories with proper permissions
+RUN mkdir -p /app/uploads /app/backups && chown -R nextjs:nodejs /app/uploads /app/backups
 
 # Switch to non-root user
 USER nextjs

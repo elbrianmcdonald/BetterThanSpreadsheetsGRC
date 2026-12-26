@@ -9,6 +9,7 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { signIn, useSession } from "next-auth/react";
 import { api } from "@/trpc/react";
 
 export function ChangePasswordForm() {
@@ -16,10 +17,21 @@ export function ChangePasswordForm() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { data: session } = useSession();
 
   const changePasswordMutation = api.passwordReset.changePassword.useMutation({
-    onSuccess: () => {
-      toast.success("Password changed successfully!");
+    onSuccess: async (_data, { newPassword }) => {
+      // The change signed out every session, this one included.
+      const result = await signIn("credentials", {
+        email: session?.user.email,
+        password: newPassword,
+        redirect: false,
+      });
+      if (result?.error) {
+        window.location.href = "/login";
+        return;
+      }
+      toast.success("Password changed. Other devices have been signed out.");
       // Reset form
       setCurrentPassword("");
       setNewPassword("");

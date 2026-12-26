@@ -48,9 +48,10 @@ Go to your instance's URL and sign in with the email and password your administr
 > Before you put real data in: sign in, change the admin password (see [Your profile](#your-profile)),
 > and delete or re-password every demo account you are not using.
 
-Forgot your password? Use **Forgot password** on the sign-in page. What happens next depends on how
-your administrator configured email — if no mail provider is set up, the reset link is shown on
-screen rather than emailed.
+Forgot your password? Use **Forgot password** on the sign-in page. If your site can send email, you
+get a reset link; otherwise ask an administrator to set a new password for you.
+
+Changing your password signs you out on all your other devices.
 
 ## Understanding roles
 

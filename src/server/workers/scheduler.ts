@@ -20,6 +20,7 @@
 
 import { processEmailQueue } from "./emailWorker";
 import { processVendorReviewAlerts, resetDailyAlerts } from "./vendorReviewAlertsWorker";
+import { startPeriodicJobs, stopPeriodicJobs } from "./periodicJobs";
 import { workerMetrics } from "./metrics";
 import { env } from "@/env.js";
 
@@ -316,6 +317,7 @@ export function startWorkers(): void {
   console.log("[Scheduler] Starting background workers...");
   startEmailWorker();
   startReviewAlertsWorker(); // FR65: Vendor review alerts
+  startPeriodicJobs();
   console.log("[Scheduler] All workers started");
 }
 
@@ -338,6 +340,7 @@ export async function stopWorkers(timeout = 10000): Promise<void> {
   // Stop scheduling new batches
   stopEmailWorker();
   stopReviewAlertsWorker(); // FR65: Vendor review alerts
+  stopPeriodicJobs();
 
   // AC9: Wait for current batch to complete (with timeout)
   if (currentBatchPromise) {

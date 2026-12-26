@@ -17,7 +17,7 @@ import { runAsSystem } from "@/server/db/middleware/organization-filter";
 import { EvidenceRequestStatus } from "@prisma/client";
 import { emailService } from "@/server/services/email.service";
 import { createAuditLog } from "@/server/services/audit-log.service";
-import { env } from "@/env";
+import { getAppUrl } from "@/server/app-url";
 
 /**
  * Result of processing reminders
@@ -89,7 +89,7 @@ export async function processEvidenceRequestReminders(): Promise<ReminderProcess
       },
     }));
 
-    const appUrl = env.AUTH_URL ?? "http://localhost:3000";
+    const appUrl = getAppUrl();
 
     // Process upcoming reminders
     for (const request of upcomingRequests) {

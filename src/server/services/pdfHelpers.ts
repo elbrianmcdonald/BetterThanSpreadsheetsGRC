@@ -93,7 +93,7 @@ export async function renderPdf(args: {
   });
   try {
     const page = await browser.newPage();
-    await page.setContent(args.html, { waitUntil: "networkidle0" });
+    await page.setContent(args.html, { waitUntil: "load" });
     const pdfBytes = await page.pdf({
       format: args.format ?? "Letter",
       printBackground: true,

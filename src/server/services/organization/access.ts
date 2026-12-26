@@ -71,6 +71,7 @@ export async function resolveSessionAccess(
       organizationId: true,
       platformRole: true,
       disabledAt: true,
+      passwordChangedAt: true,
       assignedFrameworks: true,
       OrganizationMembership: {
         select: { organizationId: true },
@@ -93,6 +94,7 @@ export async function resolveSessionAccess(
         role,
         platformRole: user.platformRole,
         assignedFrameworks: user.assignedFrameworks,
+        passwordChangedAt: user.passwordChangedAt?.getTime() ?? null,
       };
     }
   }

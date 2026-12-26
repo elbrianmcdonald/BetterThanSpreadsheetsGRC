@@ -74,6 +74,7 @@ const mockTemplateData = {
 // Mock tRPC
 jest.mock("@/trpc/react", () => ({
   api: {
+    notification: { list: { useQuery: jest.fn(() => ({ data: undefined })) } },
     // Used by the company switcher in the app layout
     organization: {
       listSwitchable: { useQuery: jest.fn(() => ({ data: [] })) },

@@ -25,7 +25,7 @@ import {
 import { Permission } from "@/server/auth/permissions";
 import { createAuditLog } from "@/server/services/audit-log.service";
 import { emailService } from "@/server/services/email.service";
-import { env } from "@/env";
+import { getAppUrl } from "@/server/app-url";
 
 /**
  * Input schema for creating an evidence request
@@ -157,7 +157,7 @@ export const evidenceRequestRouter = createTRPCRouter({
       const requesterName = ctx.session!.user.name ?? ctx.session!.user.email ?? "GRC Analyst";
 
       // AC6: Send email notification to recipient
-      const appUrl = env.AUTH_URL ?? "http://localhost:3000";
+      const appUrl = getAppUrl();
       const requestUrl = `${appUrl}/evidence-requests/${request.id}`;
 
       await emailService.sendEvidenceRequest({
@@ -516,7 +516,7 @@ export const evidenceRequestRouter = createTRPCRouter({
       });
 
       // AC29: Send email notification to original requester
-      const appUrl = env.AUTH_URL ?? "http://localhost:3000";
+      const appUrl = getAppUrl();
       const evidenceUrl = `${appUrl}/admin/evidence/${input.evidenceId}`;
       const recipientName = ctx.session!.user.name ?? ctx.session!.user.email ?? "User";
 
