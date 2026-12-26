@@ -29,6 +29,7 @@ import {
 import { RiskStatus, UserRole } from "@prisma/client";
 
 import { WRITE_ROLES } from "@/lib/auth/roles";
+import { isRiskUnreviewed } from "@/lib/risk-review";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -112,6 +113,9 @@ export function RiskActionsSidebar({
     canApproveReject,
     canClose,
   ].filter(Boolean).length;
+
+  // Until a risk is approved only the review actions apply (see RiskReviewCard)
+  if (isRiskUnreviewed(risk.status)) return null;
 
   // If no actions available, show read-only message
   if (actionsCount === 0) {

@@ -19,6 +19,8 @@
 
 import { RiskStatus, UserRole } from "@prisma/client";
 
+import { APPROVE_ROLES } from "@/lib/auth/roles";
+
 /**
  * Map of allowed state transitions for each status.
  * This defines the valid workflow paths through the risk lifecycle.
@@ -118,7 +120,18 @@ export function validateTransition(
     };
   }
 
-  // Staff (Analyst, Manager, Administrator) can perform any valid transition.
+  // Signing off (or returning) a risk takes approval authority.
+  if (
+    currentStatus === RiskStatus.PENDING_REVIEW &&
+    !APPROVE_ROLES.includes(userRole)
+  ) {
+    return {
+      allowed: false,
+      reason: "Only Managers and Administrators can approve or return risks",
+    };
+  }
+
+  // Staff (Analyst, Manager, Administrator) can perform any other valid transition.
   // buildSuccessResult still attaches ASSIGNED→REMEDIATED evidence requirements.
   if (
     userRole === UserRole.ANALYST ||

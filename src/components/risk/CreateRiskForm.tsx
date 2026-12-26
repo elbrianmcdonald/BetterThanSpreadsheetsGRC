@@ -168,7 +168,7 @@ export function CreateRiskForm({ onSuccess, onCancel }: CreateRiskFormProps) {
 
     setSubmitting(true);
     try {
-      let risk: { id: string; identifier: string };
+      let risk: { id: string; identifier: string; status: string };
       try {
         const created = await createMutation.mutateAsync({
           title: values.title,
@@ -185,7 +185,7 @@ export function CreateRiskForm({ onSuccess, onCancel }: CreateRiskFormProps) {
           manualExposure:
             hasManual && is3DMatrix ? values.manualExposure ?? undefined : undefined,
         });
-        risk = { id: created!.id, identifier: created!.identifier ?? created!.id };
+        risk = { id: created!.id, identifier: created!.identifier ?? created!.id, status: created!.status };
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to create risk");
         return;
@@ -211,7 +211,11 @@ export function CreateRiskForm({ onSuccess, onCancel }: CreateRiskFormProps) {
         }
       }
 
-      toast.success(`Risk ${risk.identifier} created`);
+      toast.success(
+        risk.status === "PENDING_REVIEW"
+          ? `Risk ${risk.identifier} submitted for review`
+          : `Risk ${risk.identifier} created`
+      );
       if (onSuccess) {
         onSuccess(risk.id);
       } else {

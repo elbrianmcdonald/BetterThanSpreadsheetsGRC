@@ -115,6 +115,7 @@ afterAll(async () => {
   // Clean up test data
   await db.$executeRaw`DELETE FROM "AuditLog" WHERE "organizationId" = ${testOrg.id}`;
   await db.$executeRaw`DELETE FROM "AuditLog" WHERE "organizationId" = ${testOrg2.id}`;
+  await db.$executeRaw`DELETE FROM "RiskRegisterEntry" WHERE "organizationId" = ${testOrg.id}`;
   await db.$executeRaw`DELETE FROM "Risk" WHERE "organizationId" = ${testOrg.id}`;
   await db.$executeRaw`DELETE FROM "Risk" WHERE "organizationId" = ${testOrg2.id}`;
   await db.$executeRaw`DELETE FROM "User" WHERE "organizationId" = ${testOrg.id}`;
@@ -197,6 +198,11 @@ describe("Story 4.12: Risk Audit Trail", () => {
   describe("Key Lifecycle Events (AC16-AC22)", () => {
     it("AC17: Assignment logged with IT owner details", async () => {
       const caller = createCaller(testUserGRC);
+
+      // An analyst's risk needs approval before it can be assigned
+      await createCaller({ ...testUserGRC, role: "MANAGER" }).risk.approveAssessment({
+        riskId: testRisk.id,
+      });
 
       // Assign the risk
       await caller.risk.assignRisk({

@@ -17,6 +17,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { UserRole } from "@prisma/client";
+import { APPROVE_ROLES } from "@/lib/auth/roles";
 import {
   ChevronRight,
   Users,
@@ -181,6 +182,12 @@ const NAV_SECTIONS: NavSection[] = [
         href: "/risks/register",
         label: "Risk Register",
         icon: <ClipboardList className="h-4 w-4" />,
+      },
+      {
+        href: "/risks/review-queue",
+        label: "Review Queue",
+        icon: <BookCheck className="h-4 w-4" />,
+        roles: APPROVE_ROLES,
       },
       {
         href: "/findings",

@@ -74,6 +74,12 @@ const mockTemplateData = {
 // Mock tRPC
 jest.mock("@/trpc/react", () => ({
   api: {
+    // Used by the company switcher in the app layout
+    organization: {
+      listSwitchable: { useQuery: jest.fn(() => ({ data: [] })) },
+      switch: { useMutation: jest.fn(() => ({ mutateAsync: jest.fn() })) },
+      create: { useMutation: jest.fn(() => ({ mutateAsync: jest.fn() })) },
+    },
     useUtils: () => ({
       riskMatrix: {
         getTemplate: {

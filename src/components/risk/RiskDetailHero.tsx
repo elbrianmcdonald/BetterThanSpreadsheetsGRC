@@ -27,6 +27,7 @@ import {
 import { RiskStatus, UserRole, Severity } from "@prisma/client";
 
 import { WRITE_ROLES } from "@/lib/auth/roles";
+import { isRiskUnreviewed } from "@/lib/risk-review";
 import { Button } from "@/components/ui/button";
 import { SeverityBadge } from "@/components/risk/SeverityBadge";
 import { StatusBadge } from "@/components/risk/StatusBadge";
@@ -88,6 +89,7 @@ export function RiskDetailHero({
   const canEdit = userRole && CAN_EDIT_ROLES.includes(userRole);
   const canChangeStatus =
     userRole &&
+    !isRiskUnreviewed(risk.status) &&
     (CAN_CHANGE_STATUS_ROLES.includes(userRole) ||
       userRole === UserRole.BUSINESS_USER);
   const canDelete = userRole && CAN_DELETE_ROLES.includes(userRole);

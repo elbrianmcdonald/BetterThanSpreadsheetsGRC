@@ -68,6 +68,7 @@ export function RiskImportExport({ search, userRole, onImported }: RiskImportExp
       setResult(res);
       toast.success(
         `Imported ${res.created} risk${res.created === 1 ? "" : "s"}` +
+          (res.pendingReview && res.created ? " · sent for review" : "") +
           (res.skipped ? ` · ${res.skipped} skipped (duplicate title)` : "") +
           (res.errors.length ? ` · ${res.errors.length} failed` : "")
       );

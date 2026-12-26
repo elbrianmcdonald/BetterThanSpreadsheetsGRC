@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Review Queue** (Risk → Review Queue, Managers and Administrators): approve a risk, or return it with notes. The risk page shows the same actions, and lets the analyst submit a returned risk again.
 - **Bridge to Compliance Plan (POA&M)** — a named, owner-assigned Plan-of-Action-and-Milestones surface under **Compliance → Compliance Plans** (`/compliance/plans`) that bridges assessment gaps to tracked remediation.
   - **Named, owned plans** with a status lifecycle (Draft / Active / Complete / Archived). The plan list shows owner, item count, progress %, and overdue count.
   - **Control-anchored items** — each item points at exactly one control of any type via a polymorphic reference: framework control, standard control, organizational control, maturity practice, or maturity domain. Items carry an owner (a Person), status (Open / In Progress / In Review / Complete / Risk Accepted / Deferred), target date, evidence needed, notes, and acceptance criteria. A unified control-search picker adds controls across all types; a deleted control degrades to a graceful "control removed" state, and a control can't be added to the same plan twice.
@@ -76,9 +77,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **SLA breach detection now works.** The finding and treatment cron jobs were rejected by the tenant filter, marked nothing as breached, and still reported success. They now process each organization in its own context and write the breach flag and audit entry together. **The first run after upgrading will flag everything already overdue, and send breach emails for overdue treatments.**
+- Pages load again under `npm run dev`. The tenant filter could not see the current organization there, so it rejected every organization-scoped read. Production builds were not affected.
 - Cron endpoints return HTTP 500 when any item fails, instead of 200.
 - Evidence-request reminders and other actions outside an organization session are now recorded in the audit log.
 - Queued compliance recalculations always run for the organization that queued them.
+- **Analysts' risks now need approval on every path.** The New Risk form opened them immediately, and "Change Status" or assigning an owner let an analyst skip the review. Risks raised by Managers and Administrators still open straight away.
+- Risks created from the New Risk form are added to the risk register, either straight away or on approval. Risks created there before this release are not added retroactively.
+- Managers can now review risks. Approving and returning risks was open to Analysts and closed to Managers in places.
 - **Risk category badge alignment** on the identified-risk editor: the parent 2-col grid was stretching cells to equal height which pushed the title's `items-center` flex label down ~7px relative to "Risk Category". Added `items-start` to the grid; both labels now top-align.
 - **`risk.create` UUID validation** on `discoveryProjectId` rejected cuid IDs (Prisma default), so saving a risk against a seeded project failed. Relaxed to `.string().min(1)`.
 - **`asset.update` and `asset.create`** were validating `ownerId` against the `User` table; corrected to `AssetOwner`, the model the FK actually points to.

@@ -21,6 +21,19 @@ if (typeof globalForEncoding.TextDecoder === "undefined") {
   globalForEncoding.TextDecoder = TextDecoder;
 }
 
+// jsdom does not implement ResizeObserver, which Radix UI components use on mount.
+if (typeof window !== "undefined" && !("ResizeObserver" in window)) {
+  Object.defineProperty(window, "ResizeObserver", {
+    configurable: true,
+    writable: true,
+    value: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  });
+}
+
 // Import jest-dom matchers for better assertions
 import '@testing-library/jest-dom';
 
