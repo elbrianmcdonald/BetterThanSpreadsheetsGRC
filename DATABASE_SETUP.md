@@ -67,10 +67,10 @@ docker-compose build test
 docker-compose run --rm test npm test
 
 # Run migrations
-docker-compose run --rm test npx prisma migrate deploy
+docker-compose run --rm test npm run db:migrate
 
-# Push schema
-docker-compose run --rm test npx prisma db push
+# Create a migration after editing schema.prisma
+docker-compose run --rm test npx prisma migrate dev --name describe-the-change
 
 # Open Prisma Studio
 docker-compose run --rm -p 5555:5555 test npx prisma studio
@@ -84,7 +84,7 @@ Run all Prisma commands and tests from within WSL2:
 # From WSL2 terminal
 cd /mnt/c/Dev/BetterThanSpreadsheetsGRC/betterthanspreadsheetsgrc
 npm run test
-npx prisma migrate deploy
+npm run db:migrate
 ```
 
 #### Option 2: Apply Migrations via Docker Exec

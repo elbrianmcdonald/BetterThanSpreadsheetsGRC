@@ -50,9 +50,8 @@ if [ "$NODE_ENV" = "production" ]; then
 fi
 
 echo "Running database migrations..."
-# Prisma 7 no longer reads `url` from schema.prisma; pass it via --url to avoid
-# needing prisma.config.ts (and its dotenv/prisma/config imports) at runtime.
-prisma db push --accept-data-loss --schema ./prisma/schema.prisma --url "$DATABASE_URL"
+# Stops the start (set -e) rather than run against a database it couldn't migrate.
+node prisma/migrate.mjs
 
 # Auto-seed when database is empty (no users exist yet)
 # Also seeds when explicitly requested via SEED_ON_STARTUP=true

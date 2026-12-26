@@ -6,7 +6,7 @@
   "scripts": {
     "build": "next build",
     "db:generate": "prisma migrate dev",
-    "db:migrate": "prisma migrate deploy",
+    "db:migrate": "node prisma/migrate.mjs",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",

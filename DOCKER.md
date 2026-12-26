@@ -469,7 +469,7 @@ docker-compose exec clamav clamdscan --version
 **Solution**:
 ```bash
 # Run migrations manually
-docker-compose exec app npx prisma migrate deploy
+docker-compose exec app node prisma/migrate.mjs
 
 # Check migration status
 docker-compose exec app npx prisma migrate status

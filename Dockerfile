@@ -78,10 +78,10 @@ COPY --from=builder /app/public ./public
 # `tsx prisma/seed.ts` and any other out-of-band scripts resolve cleanly.
 COPY --from=builder /app/node_modules ./node_modules
 
-# Copy Prisma schema (needed for runtime db push).
-# prisma.config.ts is intentionally NOT copied: the entrypoint passes --url
-# directly to `prisma db push`, bypassing the config file.
+# Copy the Prisma schema and migrations, applied at startup by prisma/migrate.mjs.
+# `prisma migrate` can only take the database URL from the config file.
 COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 
 # Copy the dev-managed changelog. Read at request time by /changelog.
 COPY --from=builder /app/CHANGELOG.md ./CHANGELOG.md
