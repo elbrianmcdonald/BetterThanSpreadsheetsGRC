@@ -32,6 +32,9 @@ jobs:
       - run: npm ci
       # Test and e2e files are excluded until their existing type errors are fixed.
       - run: npx tsc --noEmit -p tsconfig.app.json
+        env:
+          # The default heap limit is only just enough, so the check crashed at random.
+          NODE_OPTIONS: --max-old-space-size=4096
 
   tenant-isolation:
     name: Tenant isolation and scheduled jobs
