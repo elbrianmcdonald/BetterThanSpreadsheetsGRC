@@ -57,6 +57,7 @@ import { ThreatModelingSection } from "@/components/risk/ThreatModelingSection";
 // Story 16.9: Attack Chain Visualization
 import { AttackChainVisualization } from "@/components/risk/AttackChainVisualization";
 
+import { isRiskUnreviewed } from "@/lib/risk-review";
 // Story 16.8: Treatment SLA Display
 import { TreatmentSLACard } from "@/components/risk/TreatmentSLACard";
 
@@ -64,6 +65,7 @@ import { TreatmentSLACard } from "@/components/risk/TreatmentSLACard";
 import { EditRiskDialog } from "@/components/risk/EditRiskDialog";
 import { AttachEvidenceDialog } from "@/components/risk/AttachEvidenceDialog";
 import { StatusTransitionDialog } from "@/components/risk/StatusTransitionDialog";
+import { RiskReviewCard } from "@/components/risk/RiskReviewCard";
 import { AssignRiskDialog } from "@/components/risk/AssignRiskDialog";
 
 interface RiskDetailClientProps {
@@ -303,7 +305,7 @@ export function RiskDetailClient({ riskId }: RiskDetailClientProps) {
             {/* Story 23.1: Treatment / acceptance (risk-level only) */}
             <RiskTreatmentSection
               riskId={riskId}
-              canManage={!!canManageRisk}
+              canManage={!!canManageRisk && !isRiskUnreviewed(risk.status)}
               acceptanceReReviewRequired={!!risk.acceptanceReReviewRequired}
               onChanged={() => refetch()}
             />
@@ -428,6 +430,13 @@ export function RiskDetailClient({ riskId }: RiskDetailClientProps) {
 
         {/* Sidebar (1/3 width) */}
         <div className="space-y-4">
+          <RiskReviewCard
+            risk={risk}
+            userId={userId}
+            userRole={userRole}
+            onChanged={() => refetch()}
+          />
+
           {/* Metadata Sidebar (AC53-AC57) */}
           <RiskMetadataSidebar
             risk={{

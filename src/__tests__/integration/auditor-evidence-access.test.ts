@@ -111,15 +111,18 @@ beforeAll(async () => {
     role: "ANALYST" as UserRole,
   };
 
-  // Find an existing control domain
-  const existingDomain = await db.controlDomain.findFirst({
-    where: { isActive: true },
+  // Create our own control domain so the test doesn't depend on seeded data
+  controlDomainId = randomUUID();
+  await db.controlDomain.create({
+    data: {
+      id: controlDomainId,
+      code: `TEST-${controlDomainId}`,
+      name: "Test Control Domain",
+      description: "Control domain for the auditor-evidence-access tests",
+      sortOrder: 9999,
+      updatedAt: new Date(),
+    },
   });
-
-  if (!existingDomain) {
-    throw new Error("No active control domain found - test requires seeded data");
-  }
-  controlDomainId = existingDomain.id;
 
   // Create test evidence using raw SQL to bypass middleware
   const now = new Date();
@@ -146,6 +149,7 @@ afterAll(async () => {
   await db.$executeRaw`DELETE FROM "AuditLog" WHERE "organizationId" = ${testOrgId}`;
   await db.$executeRaw`DELETE FROM "User" WHERE "organizationId" = ${testOrgId}`;
   await db.$executeRaw`DELETE FROM "Organization" WHERE "id" = ${testOrgId}`;
+  await db.$executeRaw`DELETE FROM "ControlDomain" WHERE "id" = ${controlDomainId}`;
 });
 
 describe("Story 3.8: View-Only Evidence Access for Auditor Role", () => {

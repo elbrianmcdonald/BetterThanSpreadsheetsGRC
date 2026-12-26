@@ -34,6 +34,7 @@ beforeAll(async () => {
     where: { slug: "test-org-risk-creation" },
   });
   if (existingOrg) {
+    await db.$executeRaw`DELETE FROM "RiskRegisterEntry" WHERE "organizationId" = ${existingOrg.id}`;
     await db.$executeRaw`DELETE FROM "Risk" WHERE "organizationId" = ${existingOrg.id}`;
     await db.$executeRaw`DELETE FROM "AuditLog" WHERE "organizationId" = ${existingOrg.id}`;
     await db.$executeRaw`DELETE FROM "User" WHERE "organizationId" = ${existingOrg.id}`;
@@ -44,6 +45,7 @@ beforeAll(async () => {
     where: { slug: "test-org-risk-creation-2" },
   });
   if (existingOrg2) {
+    await db.$executeRaw`DELETE FROM "RiskRegisterEntry" WHERE "organizationId" = ${existingOrg2.id}`;
     await db.$executeRaw`DELETE FROM "Risk" WHERE "organizationId" = ${existingOrg2.id}`;
     await db.$executeRaw`DELETE FROM "AuditLog" WHERE "organizationId" = ${existingOrg2.id}`;
     await db.$executeRaw`DELETE FROM "User" WHERE "organizationId" = ${existingOrg2.id}`;
@@ -153,12 +155,14 @@ beforeAll(async () => {
 afterAll(async () => {
   // Cleanup test data
   if (testOrg) {
+    await db.$executeRaw`DELETE FROM "RiskRegisterEntry" WHERE "organizationId" = ${testOrg.id}`;
     await db.$executeRaw`DELETE FROM "Risk" WHERE "organizationId" = ${testOrg.id}`;
     await db.$executeRaw`DELETE FROM "AuditLog" WHERE "organizationId" = ${testOrg.id}`;
     await db.$executeRaw`DELETE FROM "User" WHERE "organizationId" = ${testOrg.id}`;
     await db.$executeRaw`DELETE FROM "Organization" WHERE id = ${testOrg.id}`;
   }
   if (testOrg2) {
+    await db.$executeRaw`DELETE FROM "RiskRegisterEntry" WHERE "organizationId" = ${testOrg2.id}`;
     await db.$executeRaw`DELETE FROM "Risk" WHERE "organizationId" = ${testOrg2.id}`;
     await db.$executeRaw`DELETE FROM "AuditLog" WHERE "organizationId" = ${testOrg2.id}`;
     await db.$executeRaw`DELETE FROM "User" WHERE "organizationId" = ${testOrg2.id}`;
@@ -202,7 +206,7 @@ describe("Story 4.1: Risk Creation", () => {
       expect(result).toHaveProperty("id");
       expect(result.title).toBe("SQL Injection Vulnerability in Login Form");
       expect(result.severity).toBe(Severity.HIGH);
-      expect(result.status).toBe("OPEN");
+      expect(result.status).toBe("PENDING_REVIEW");
       expect(result.createdById).toBe(testUserSecurityEngineer.id);
       expect(result.organizationId).toBe(testOrg.id);
       expect(result.affectedSystems).toBe("web-app-prod\nlogin-service\nuser-database");
@@ -236,12 +240,24 @@ describe("Story 4.1: Risk Creation", () => {
       ).rejects.toThrow();
     });
 
-    it("AC17: Risk is created with status OPEN", async () => {
+    it("AC17: An analyst's risk waits for review", async () => {
       const caller = createCaller(testUserSecurityEngineer);
 
       const result = await caller.risk.create({
         title: "Unpatched Server Operating System",
         description: "The production server is running an outdated operating system version with known security vulnerabilities.",
+        severity: Severity.MEDIUM,
+      });
+
+      expect(result.status).toBe("PENDING_REVIEW");
+    });
+
+    it("AC17: An approver's risk is created with status OPEN", async () => {
+      const caller = createCaller(testUserOrgAdmin);
+
+      const result = await caller.risk.create({
+        title: "Unsupported Database Version",
+        description: "The reporting database runs a version that no longer receives security updates.",
         severity: Severity.MEDIUM,
       });
 
@@ -447,7 +463,7 @@ describe("Story 4.1: Risk Creation", () => {
       const changes = auditLog?.changes as { after: Record<string, unknown> };
       expect(changes.after.title).toBe("Audit Log Detail Test");
       expect(changes.after.severity).toBe("MEDIUM");
-      expect(changes.after.status).toBe("OPEN");
+      expect(changes.after.status).toBe("PENDING_REVIEW");
       expect(changes.after.affectedSystems).toBe("test-system-1");
     });
   });

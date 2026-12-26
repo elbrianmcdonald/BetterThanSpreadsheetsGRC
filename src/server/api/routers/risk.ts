@@ -38,6 +38,7 @@ import {
   type PrismaClient
 } from "@prisma/client";
 import { APPROVE_ROLES, WRITE_ROLES } from "@/lib/auth/roles";
+import { isRiskUnreviewed } from "@/lib/risk-review";
 // Story 5.6: CSV Export imports
 import {
   formatRisksForCSV,
@@ -156,6 +157,40 @@ async function promoteRiskToRegister(
       status: RiskRegisterStatus.OPEN,
     },
   });
+}
+
+/**
+ * How a directly raised risk starts, by the raiser's authority: an approver's
+ * risk is live immediately, an ANALYST's waits for an approver's sign-off.
+ *
+ * Assessment-discovered risks don't use this: approving the assessment project
+ * is their sign-off.
+ */
+function initialReviewState(role: string): {
+  canSelfApprove: boolean;
+  data: { status: RiskStatus; assessmentSubmittedAt: Date | null };
+} {
+  const canSelfApprove = APPROVE_ROLES.includes(role as UserRole);
+  return {
+    canSelfApprove,
+    data: canSelfApprove
+      ? { status: RiskStatus.OPEN, assessmentSubmittedAt: null }
+      : {
+          status: RiskStatus.PENDING_REVIEW,
+          assessmentSubmittedAt: new Date(),
+        },
+  };
+}
+
+/** Rejects work (assignment, treatment) on a risk that has not been signed off. */
+function assertRiskReviewed(status: RiskStatus): void {
+  if (isRiskUnreviewed(status)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "This risk has not been approved yet. A Manager or Administrator must approve it first.",
+    });
+  }
 }
 
 /**
@@ -430,13 +465,10 @@ export const riskRouter = createTRPCRouter({
       // `approveAssessment` clears it. Assessment-discovered risks keep their
       // existing behaviour: the project's own approval owns their promotion.
       const isManualRisk = !input.discoveryProjectId;
-      const canSelfApprove = APPROVE_ROLES.includes(
-        ctx.session!.user.role as UserRole,
+      const { canSelfApprove, data: reviewState } = initialReviewState(
+        ctx.session!.user.role,
       );
-      const initialStatus: RiskStatus =
-        isManualRisk && !canSelfApprove ? RiskStatus.PENDING_REVIEW : RiskStatus.OPEN;
 
-      // Create risk with status OPEN (AC17)
       // Story 4.2 (Task 5.3): Associate with templateId if provided
       // Story 4.3 (AC18-AC22): Include finding context fields
       // Story 2.2: Include discoveryProjectId and discoveryStatus when from assessment
@@ -447,7 +479,7 @@ export const riskRouter = createTRPCRouter({
           description: input.description,
           affectedSystems: input.affectedSystems ?? null,
           severity: input.severity,
-          status: initialStatus,
+          ...(isManualRisk ? reviewState : { status: RiskStatus.OPEN }),
           createdById: ctx.session!.user.id, // AC18
           organizationId: ctx.organizationId!, // AC19
           templateId: input.templateId ?? null, // Story 4.2 (Task 5.3)
@@ -2194,6 +2226,9 @@ export const riskRouter = createTRPCRouter({
         });
       }
 
+      // Assigning moves the risk to ASSIGNED, which would skip the review.
+      assertRiskReviewed(risk.status);
+
       // Only reject when the caller is trying to *change* a slot that's
       // already filled. If the dialog echoes back the existing owner (to
       // preserve it while assigning the other slot), treat that as a no-op
@@ -3217,6 +3252,16 @@ export const riskRouter = createTRPCRouter({
       // Check if user is the IT owner (for IT_STAKEHOLDER permission check)
       const isOwner = risk.itOwnerId === userId;
 
+      // Review steps have their own procedures, which check the approver's role,
+      // record the reviewer and put the approved risk in the register.
+      if (isRiskUnreviewed(risk.status)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "This risk is still in review. Submit, approve or return it instead of changing its status.",
+        });
+      }
+
       // AC14: Validate transition with state machine
       const validation = validateTransition(
         risk.status,
@@ -3391,11 +3436,10 @@ export const riskRouter = createTRPCRouter({
       const isOwner = risk.itOwnerId === userId;
 
       // Get available transitions based on current status and role
-      const availableStatuses = getAvailableTransitions(
-        risk.status,
-        userRole,
-        isOwner
-      );
+      // (none during review, which has its own procedures)
+      const availableStatuses = isRiskUnreviewed(risk.status)
+        ? []
+        : getAvailableTransitions(risk.status, userRole, isOwner);
 
       // Build transition info for each available status
       const transitions = availableStatuses.map((status) => ({
@@ -4929,12 +4973,9 @@ export const riskRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const organizationId = ctx.organizationId!;
       const userId = ctx.session!.user.id;
-      const canSelfApprove = APPROVE_ROLES.includes(
-        ctx.session!.user.role as UserRole,
+      const { canSelfApprove, data: reviewState } = initialReviewState(
+        ctx.session!.user.role,
       );
-      const initialStatus: RiskStatus = canSelfApprove
-        ? RiskStatus.OPEN
-        : RiskStatus.PENDING_REVIEW;
 
       let created = 0;
       let skipped = 0;
@@ -4960,7 +5001,7 @@ export const riskRouter = createTRPCRouter({
               title: row.title,
               description: row.description,
               severity: row.severity,
-              status: initialStatus,
+              ...reviewState,
               affectedSystems: row.affectedSystems ?? null,
               cveId: row.cveId ?? null,
               findingSource: row.findingSource ?? null,
@@ -5007,7 +5048,7 @@ export const riskRouter = createTRPCRouter({
         actorRole: ctx.session!.user.role,
       });
 
-      return { created, skipped, errors };
+      return { created, skipped, errors, pendingReview: !canSelfApprove };
     }),
 
   // ============================================================================
@@ -5317,6 +5358,7 @@ export const riskRouter = createTRPCRouter({
         where: { id: input.riskId, organizationId },
         select: {
           id: true,
+          status: true,
           matrixVersionId: true,
           createdById: true,
         },
@@ -5325,6 +5367,8 @@ export const riskRouter = createTRPCRouter({
       if (!risk) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Risk not found" });
       }
+
+      assertRiskReviewed(risk.status);
 
       // Story 23.1: segregation of duties — the acceptance decider cannot be
       // the risk's creator (NFR6: created_by vs approved_by are separate).
@@ -5748,6 +5792,7 @@ export const riskRouter = createTRPCRouter({
    * Only GRC_ANALYST and ORG_ADMIN can access this.
    */
   getReviewQueue: organizationProcedure
+    .use(requireRole(APPROVE_ROLES))
     .input(
       z.object({
         page: z.number().min(1).default(1),
@@ -5756,15 +5801,6 @@ export const riskRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       const organizationId = ctx.organizationId!;
-      const userRole = ctx.session!.user.role as UserRole;
-
-      // Only managers can view the review queue
-      if (userRole !== UserRole.ANALYST && userRole !== UserRole.ADMINISTRATOR) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Only GRC Analysts and Admins can view the review queue",
-        });
-      }
 
       const [risks, total] = await Promise.all([
         ctx.db.risk.findMany({
@@ -5773,12 +5809,14 @@ export const riskRouter = createTRPCRouter({
             status: RiskStatus.PENDING_REVIEW,
           },
           include: {
+            CreatedBy: { select: { id: true, name: true, email: true } },
             Assessor: { select: { id: true, name: true, email: true } },
             AssessmentCreatedBy: { select: { id: true, name: true, email: true } },
             BusinessUnit: { select: { id: true, name: true } },
           },
           orderBy: [
             { assessmentSubmittedAt: "asc" }, // Oldest submissions first
+            { createdAt: "asc" }, // Risks raised before submissions were dated
           ],
           skip: (input.page - 1) * input.pageSize,
           take: input.pageSize,
@@ -5804,7 +5842,7 @@ export const riskRouter = createTRPCRouter({
    * Submit assessment for review
    *
    * Transitions a DRAFT risk to PENDING_REVIEW.
-   * Only the assigned assessor can submit.
+   * The assessor or the risk's creator can submit, or an approver on their behalf.
    */
   submitForReview: organizationProcedure
     .input(
@@ -5830,11 +5868,16 @@ export const riskRouter = createTRPCRouter({
         });
       }
 
-      // Only the assessor can submit
-      if (risk.assessorId !== userId) {
+      // A returned risk goes back to whoever raised it, so the creator can submit
+      // too. Approvers can step in when that person is no longer around.
+      const canSubmit =
+        risk.assessorId === userId ||
+        risk.createdById === userId ||
+        APPROVE_ROLES.includes(ctx.session!.user.role as UserRole);
+      if (!canSubmit) {
         throw new TRPCError({
           code: "FORBIDDEN",
-          message: "Only the assigned assessor can submit for review",
+          message: "Only the risk's assessor or creator can submit it for review",
         });
       }
 
@@ -5884,85 +5927,75 @@ export const riskRouter = createTRPCRouter({
   /**
    * Approve an assessment
    *
-   * Transitions a PENDING_REVIEW risk to OPEN (enters the risk register).
-   * Only GRC_ANALYST and ORG_ADMIN can approve.
+   * Transitions a PENDING_REVIEW risk to OPEN and adds it to the risk register.
+   * Managers and Administrators only.
    */
   approveAssessment: organizationProcedure
+    .use(requireRole(APPROVE_ROLES))
     .input(
       z.object({
         riskId: z.string().min(1, "Risk ID is required"),
-        notes: z.string().optional(),
+        notes: z.string().max(2000).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const organizationId = ctx.organizationId!;
       const userId = ctx.session!.user.id;
-      const userRole = ctx.session!.user.role as UserRole;
-
-      // Only approvers can approve. This previously admitted ANALYST and
-      // rejected MANAGER — inverted, and it defeated the point of review,
-      // since an analyst could sign off the risk they had just raised.
-      if (!APPROVE_ROLES.includes(userRole)) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Only Managers and Administrators can approve risks",
-        });
-      }
 
       const risk = await ctx.db.risk.findFirst({
-        where: {
-          id: input.riskId,
-          organizationId,
-        },
+        where: { id: input.riskId, organizationId },
+        select: { createdById: true },
       });
 
       if (!risk) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Risk not found",
-        });
+        throw new TRPCError({ code: "NOT_FOUND", message: "Risk not found" });
       }
 
-      // Must be in PENDING_REVIEW status
-      if (risk.status !== RiskStatus.PENDING_REVIEW) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Only pending review assessments can be approved",
+      const updated = await ctx.db.$transaction(async (tx) => {
+        // Conditional on the status, so two reviewers can't both decide.
+        const { count } = await tx.risk.updateMany({
+          where: {
+            id: input.riskId,
+            organizationId,
+            status: RiskStatus.PENDING_REVIEW,
+          },
+          data: {
+            status: RiskStatus.OPEN,
+            assessmentReviewerId: userId,
+            assessmentReviewedAt: new Date(),
+            assessmentReviewNotes: input.notes ?? null,
+          },
         });
-      }
+        if (count === 0) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Only risks pending review can be approved",
+          });
+        }
 
-      const updated = await ctx.db.risk.update({
-        where: { id: input.riskId },
-        data: {
-          status: RiskStatus.OPEN,
-          assessmentReviewerId: userId,
-          assessmentReviewedAt: new Date(),
-          assessmentReviewNotes: input.notes,
-        },
-      });
-
-      // Approval is the signature the register was waiting for. Owner is the
-      // person who raised the risk, not the approver.
-      await promoteRiskToRegister(
-        ctx.db,
-        organizationId,
-        input.riskId,
-        risk.createdById ?? userId,
-      );
-
-      // Record status history
-      await ctx.db.riskStatusHistory.create({
-        data: {
-          riskId: input.riskId,
-          oldStatus: RiskStatus.PENDING_REVIEW,
-          newStatus: RiskStatus.OPEN,
-          changedById: userId,
+        // Approval is the signature the register was waiting for. Owner is the
+        // person who raised the risk, not the approver.
+        await promoteRiskToRegister(
+          tx as Prisma.TransactionClient,
           organizationId,
-          reason: input.notes ?? "Assessment approved",
-        },
+          input.riskId,
+          risk.createdById ?? userId,
+        );
+
+        await tx.riskStatusHistory.create({
+          data: {
+            riskId: input.riskId,
+            oldStatus: RiskStatus.PENDING_REVIEW,
+            newStatus: RiskStatus.OPEN,
+            changedById: userId,
+            organizationId,
+            reason: input.notes ?? "Risk approved",
+          },
+        });
+
+        return tx.risk.findFirstOrThrow({ where: { id: input.riskId } });
       });
 
-      // Audit log
       void createAuditLog({
         organizationId,
         userId,
@@ -5973,91 +6006,91 @@ export const riskRouter = createTRPCRouter({
           before: { status: "PENDING_REVIEW" },
           after: { status: "OPEN", reviewedAt: new Date().toISOString(), reviewedBy: userId },
         },
+        actorName: ctx.session!.user.name ?? "Unknown",
+        actorRole: ctx.session!.user.role,
+      });
+
+      void sendStatusChangeNotification({
+        riskId: input.riskId,
+        oldStatus: RiskStatus.PENDING_REVIEW,
+        newStatus: RiskStatus.OPEN,
+        changedByUserId: userId,
+        changeReason: input.notes,
+        organizationId,
       });
 
       return updated;
     }),
 
   /**
-   * Reject an assessment
+   * Return a risk to whoever raised it
    *
-   * Transitions a PENDING_REVIEW risk back to DRAFT with feedback.
-   * Only GRC_ANALYST and ORG_ADMIN can reject.
-   * SLA is reset on rejection.
+   * Transitions a PENDING_REVIEW risk back to DRAFT with feedback, and resets
+   * its due date. Managers and Administrators only.
    */
   rejectAssessment: organizationProcedure
+    .use(requireRole(APPROVE_ROLES))
     .input(
       z.object({
         riskId: z.string().min(1, "Risk ID is required"),
-        notes: z.string().min(1, "Rejection notes are required"),
+        notes: z.string().trim().min(1, "Rejection notes are required").max(2000),
         newDueDate: z.date().optional(), // Optional new SLA deadline
       })
     )
     .mutation(async ({ ctx, input }) => {
       const organizationId = ctx.organizationId!;
       const userId = ctx.session!.user.id;
-      const userRole = ctx.session!.user.role as UserRole;
-
-      // Only managers can reject
-      if (userRole !== UserRole.ANALYST && userRole !== UserRole.ADMINISTRATOR) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Only GRC Analysts and Admins can reject assessments",
-        });
-      }
 
       const risk = await ctx.db.risk.findFirst({
-        where: {
-          id: input.riskId,
-          organizationId,
-        },
+        where: { id: input.riskId, organizationId },
+        select: { id: true },
       });
 
       if (!risk) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Risk not found",
-        });
+        throw new TRPCError({ code: "NOT_FOUND", message: "Risk not found" });
       }
 
-      // Must be in PENDING_REVIEW status
-      if (risk.status !== RiskStatus.PENDING_REVIEW) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Only pending review assessments can be rejected",
-        });
-      }
-
-      // Calculate new due date (fresh SLA on rejection)
-      // If not provided, use the organization's default SLA (7 days as default)
+      // Fresh deadline on return: 7 days unless the reviewer sets one.
       const newDueDate = input.newDueDate ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-      const updated = await ctx.db.risk.update({
-        where: { id: input.riskId },
-        data: {
-          status: RiskStatus.DRAFT,
-          assessmentReviewerId: userId,
-          assessmentReviewedAt: new Date(),
-          assessmentReviewNotes: input.notes,
-          assessmentDueDate: newDueDate,
-          assessmentRevisionCount: { increment: 1 },
-          assessmentSubmittedAt: null, // Clear submission timestamp
-        },
+      const updated = await ctx.db.$transaction(async (tx) => {
+        const { count } = await tx.risk.updateMany({
+          where: {
+            id: input.riskId,
+            organizationId,
+            status: RiskStatus.PENDING_REVIEW,
+          },
+          data: {
+            status: RiskStatus.DRAFT,
+            assessmentReviewerId: userId,
+            assessmentReviewedAt: new Date(),
+            assessmentReviewNotes: input.notes,
+            assessmentDueDate: newDueDate,
+            assessmentRevisionCount: { increment: 1 },
+            assessmentSubmittedAt: null, // Clear submission timestamp
+          },
+        });
+        if (count === 0) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Only risks pending review can be rejected",
+          });
+        }
+
+        await tx.riskStatusHistory.create({
+          data: {
+            riskId: input.riskId,
+            oldStatus: RiskStatus.PENDING_REVIEW,
+            newStatus: RiskStatus.DRAFT,
+            changedById: userId,
+            organizationId,
+            reason: input.notes,
+          },
+        });
+
+        return tx.risk.findFirstOrThrow({ where: { id: input.riskId } });
       });
 
-      // Record status history
-      await ctx.db.riskStatusHistory.create({
-        data: {
-          riskId: input.riskId,
-          oldStatus: RiskStatus.PENDING_REVIEW,
-          newStatus: RiskStatus.DRAFT,
-          changedById: userId,
-          organizationId,
-          reason: input.notes,
-        },
-      });
-
-      // Audit log
       void createAuditLog({
         organizationId,
         userId,
@@ -6071,9 +6104,20 @@ export const riskRouter = createTRPCRouter({
             rejectedAt: new Date().toISOString(),
             rejectedBy: userId,
             rejectionNotes: input.notes,
-            revisionCount: (risk.assessmentRevisionCount ?? 0) + 1,
+            revisionCount: updated.assessmentRevisionCount,
           },
         },
+        actorName: ctx.session!.user.name ?? "Unknown",
+        actorRole: ctx.session!.user.role,
+      });
+
+      void sendStatusChangeNotification({
+        riskId: input.riskId,
+        oldStatus: RiskStatus.PENDING_REVIEW,
+        newStatus: RiskStatus.DRAFT,
+        changedByUserId: userId,
+        changeReason: input.notes,
+        organizationId,
       });
 
       return updated;
@@ -6714,6 +6758,10 @@ export const riskRouter = createTRPCRouter({
       // Generate risk identifier
       const identifier = await generateIdentifier(organizationId, "RISK");
 
+      const { canSelfApprove, data: reviewState } = initialReviewState(
+        ctx.session!.user.role,
+      );
+
       // Create the risk with vendor linkage
       const risk = await ctx.db.risk.create({
         data: {
@@ -6722,7 +6770,7 @@ export const riskRouter = createTRPCRouter({
           description: input.description,
           affectedSystems: input.affectedSystems ?? null,
           severity: input.severity,
-          status: "OPEN",
+          ...reviewState,
           createdById: userId,
           organizationId,
           findingSource: input.findingSource ?? null,
@@ -6737,6 +6785,10 @@ export const riskRouter = createTRPCRouter({
           VendorAssessment: { select: { id: true, identifier: true, title: true } },
         },
       });
+
+      if (canSelfApprove) {
+        await promoteRiskToRegister(ctx.db, organizationId, risk.id, userId);
+      }
 
       // Audit logging
       void createAuditLog({
@@ -6864,6 +6916,10 @@ export const riskRouter = createTRPCRouter({
       // Generate risk identifier (RISK-YYYY-NNNN format).
       const identifier = await generateIdentifier(organizationId, "RISK");
 
+      const { canSelfApprove, data: reviewState } = initialReviewState(
+        ctx.session!.user.role,
+      );
+
       // Story 21.1: RiskFindingLink is the sole source of truth.
       const risk = await ctx.db.risk.create({
         data: {
@@ -6871,7 +6927,7 @@ export const riskRouter = createTRPCRouter({
           title: input.title,
           description: input.description,
           severity: input.severity,
-          status: RiskStatus.OPEN,
+          ...reviewState,
           createdById: userId,
           organizationId,
           assetCriticality: "MEDIUM",
@@ -6881,6 +6937,10 @@ export const riskRouter = createTRPCRouter({
         },
         select: { id: true, identifier: true, title: true },
       });
+
+      if (canSelfApprove) {
+        await promoteRiskToRegister(ctx.db, organizationId, risk.id, userId);
+      }
 
       // Source of truth: create a RiskFindingLink for EACH linked finding.
       if (findingIds.length > 0) {
@@ -6921,7 +6981,7 @@ export const riskRouter = createTRPCRouter({
             identifier: risk.identifier,
             title: risk.title,
             severity: input.severity,
-            status: RiskStatus.OPEN,
+            status: reviewState.status,
             sourceComplianceAssessmentId: input.complianceAssessmentId,
             linkedFindingIds: findingIds,
             controlId: input.controlId ?? null,
@@ -7289,13 +7349,17 @@ export const riskRouter = createTRPCRouter({
 
       const identifier = await generateIdentifier(organizationId, "RISK");
 
+      const { canSelfApprove, data: reviewState } = initialReviewState(
+        ctx.session!.user.role,
+      );
+
       const risk = await ctx.db.risk.create({
         data: {
           identifier,
           organizationId,
           title: input.title,
           description: input.description,
-          status: RiskStatus.OPEN,
+          ...reviewState,
           createdById: userId,
           businessOwnerId: input.businessOwnerId ?? null,
           businessUnitId: input.businessUnitId ?? null,
@@ -7326,6 +7390,10 @@ export const riskRouter = createTRPCRouter({
         },
         select: { id: true, identifier: true, title: true },
       });
+
+      if (canSelfApprove) {
+        await promoteRiskToRegister(ctx.db, organizationId, risk.id, userId);
+      }
 
       if (findingIds.length > 0) {
         await ctx.db.riskFindingLink.createMany({
@@ -7365,6 +7433,7 @@ export const riskRouter = createTRPCRouter({
           after: {
             identifier: risk.identifier,
             title: risk.title,
+            status: reviewState.status,
             matrixVersionId: input.matrixVersionId,
             linkedFindingIds: findingIds,
             manualScore: manualScoring?.inherentScore ?? null,
@@ -7381,6 +7450,7 @@ export const riskRouter = createTRPCRouter({
           id: true,
           identifier: true,
           title: true,
+          status: true,
           severity: true,
           useManualScore: true,
           manualScore: true,

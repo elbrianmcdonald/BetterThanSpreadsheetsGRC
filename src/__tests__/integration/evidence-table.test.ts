@@ -121,15 +121,18 @@ beforeAll(async () => {
     role: "BUSINESS_USER",
   };
 
-  // Find an existing control domain
-  const existingDomain = await db.controlDomain.findFirst({
-    where: { isActive: true },
+  // Create our own control domain so the test doesn't depend on seeded data
+  controlDomainId = randomUUID();
+  await db.controlDomain.create({
+    data: {
+      id: controlDomainId,
+      code: `TEST-${controlDomainId}`,
+      name: "Test Control Domain",
+      description: "Control domain for the evidence-table tests",
+      sortOrder: 9999,
+      updatedAt: new Date(),
+    },
   });
-
-  if (!existingDomain) {
-    throw new Error("No active control domain found - test requires seeded data");
-  }
-  controlDomainId = existingDomain.id;
 
   // Create test evidence records using raw SQL to bypass organization middleware
   const now = new Date();
@@ -175,6 +178,7 @@ afterAll(async () => {
   await db.$executeRaw`DELETE FROM "Evidence" WHERE "id" IN (${testEvidenceId1}, ${testEvidenceId2}, ${testEvidenceId3})`;
   await db.$executeRaw`DELETE FROM "User" WHERE "organizationId" = ${testOrgId}`;
   await db.$executeRaw`DELETE FROM "Organization" WHERE "id" = ${testOrgId}`;
+  await db.$executeRaw`DELETE FROM "ControlDomain" WHERE "id" = ${controlDomainId}`;
 });
 
 describe("Evidence Table (Story 3.10)", () => {
