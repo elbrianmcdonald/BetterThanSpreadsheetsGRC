@@ -83,6 +83,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Tenant filter fails closed.** Reads of organization-scoped data without an organization context are rejected, and the `OrThrow` / `AndReturn` query variants, which previously skipped the filter, are now filtered. Cross-organization reads must opt in with `runAsSystem()`.
 
 ### Fixed
+- **Failed sign-ins say what went wrong** (wrong email or password, too many attempts, or a disabled account) instead of "Configuration".
 - **A failed restore no longer loses your data.** The current database and files are kept until the backup has loaded and been upgraded to this version, and are put back if anything fails. Incomplete or empty backups are refused.
 - **Restored evidence files can be opened.** In Docker they were put in `uploads/uploads`, where the app could not find them.
 - **SLA breach detection now works.** The finding and treatment cron jobs were rejected by the tenant filter, marked nothing as breached, and still reported success. They now process each organization in its own context and write the breach flag and audit entry together. **The first run after upgrading will flag everything already overdue, and send breach emails for overdue treatments.**

@@ -1,17 +1,17 @@
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { type DefaultSession, type NextAuthConfig } from "next-auth";
+import { CredentialsSignin, type DefaultSession, type NextAuthConfig } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { UserRole } from "@prisma/client";
 
 import { db } from "@/server/db";
 import { env } from "@/env";
+import { type SignInErrorCode } from "@/lib/auth/sign-in-errors";
 import { resolveActiveRole, resolveSessionAccess } from "@/server/services/organization/access";
 import { verifyPassword } from "@/server/services/auth/passwordService";
 import {
   isRateLimited,
   recordLoginAttempt,
   clearFailedAttempts,
-  getRemainingAttempts,
 } from "@/server/services/auth/rateLimitService";
 
 /**
@@ -44,6 +44,18 @@ declare module "next-auth" {
   }
 }
 
+/** The only kind of error whose reason NextAuth passes on to the login page. */
+class SignInFailed extends CredentialsSignin {
+  constructor(public code: SignInErrorCode) {
+    super(code);
+  }
+}
+
+async function rejectCredentials(email: string): Promise<never> {
+  await recordLoginAttempt(email, false);
+  throw new SignInFailed((await isRateLimited(email)) ? "locked" : "invalid_credentials");
+}
+
 /**
  * Options for NextAuth.js used to configure adapters, providers, callbacks, etc.
  *
@@ -73,18 +85,14 @@ export const authConfig = {
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
-          throw new Error('Email and password are required');
+          throw new SignInFailed("invalid_credentials");
         }
 
         const email = credentials.email as string;
 
         // Check rate limit
-        const rateLimited = await isRateLimited(email);
-        if (rateLimited) {
-          const remaining = await getRemainingAttempts(email);
-          throw new Error(
-            'Too many failed login attempts. Please try again in 15 minutes.'
-          );
+        if (await isRateLimited(email)) {
+          throw new SignInFailed("locked");
         }
 
         // Find user by email
@@ -93,19 +101,9 @@ export const authConfig = {
           include: { Organization: true },
         });
 
-        if (!user) {
-          // Record failed attempt
-          await recordLoginAttempt(email, false);
-
-          // Don't reveal whether user exists or password is wrong (security best practice)
-          throw new Error('Invalid email or password');
-        }
-
-        // Check if user has a hashed password (local auth user)
-        if (!user.hashedPassword) {
-          // Record failed attempt
-          await recordLoginAttempt(email, false);
-          throw new Error('This account uses SSO authentication');
+        // No password means an SSO account
+        if (!user?.hashedPassword) {
+          return rejectCredentials(email);
         }
 
         // Verify password
@@ -115,19 +113,7 @@ export const authConfig = {
         );
 
         if (!isValidPassword) {
-          // Record failed attempt
-          await recordLoginAttempt(email, false);
-
-          const remaining = await getRemainingAttempts(email);
-          if (remaining > 0) {
-            throw new Error(
-              `Invalid email or password. ${remaining} attempts remaining.`
-            );
-          } else {
-            throw new Error(
-              'Invalid email or password. Account locked for 15 minutes due to too many failed attempts.'
-            );
-          }
+          return rejectCredentials(email);
         }
 
         // Success - record successful attempt and clear failed attempts
@@ -138,7 +124,7 @@ export const authConfig = {
         // BUSINESS_USER via org membership. No stored User.role.
         const access = await resolveSessionAccess(db, user.id, user.organizationId);
         if (!access) {
-          throw new Error('This account is disabled or has no company access');
+          throw new SignInFailed("no_access");
         }
 
         // Return user object (NextAuth will create session)

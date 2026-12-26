@@ -12,6 +12,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Shield, Lock, Mail, Info, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { signInErrorMessage } from "@/lib/auth/sign-in-errors";
 
 export function LoginFormClient() {
   const router = useRouter();
@@ -42,7 +43,7 @@ export function LoginFormClient() {
       });
 
       if (result?.error) {
-        setError(result.error);
+        setError(signInErrorMessage(result.code));
         setIsSigningIn(false);
       } else {
         // Successful sign-in

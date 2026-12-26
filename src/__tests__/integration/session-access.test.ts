@@ -22,11 +22,11 @@ const callJwt = (token: Record<string, unknown>) =>
     }) => Promise<Record<string, unknown> | null>
   )({ token });
 
-const signIn = async (email: string) => {
+const signIn = async (email: string, password = PASSWORD) => {
   const provider = authConfig.providers[0] as unknown as {
     authorize: (credentials: object) => Promise<Record<string, unknown>>;
   };
-  return provider.authorize({ email, password: PASSWORD });
+  return provider.authorize({ email, password });
 };
 
 const admin = () =>
@@ -102,7 +102,7 @@ it("ends the session of a disabled user, blocks sign-in, and allows both again o
 
   await admin().user.setUserDisabled({ id: user.id, disabled: true });
   expect(await callJwt(user.token)).toBeNull();
-  await expect(signIn(user.email)).rejects.toThrow("disabled");
+  await expect(signIn(user.email)).rejects.toMatchObject({ code: "no_access" });
   const { users } = await admin().user.listUsers({});
   expect(users.find((u) => u.id === user.id)?.disabledAt).toBeInstanceOf(Date);
   expect((await admin().user.listForAssignment({})).others.map((u) => u.id)).not.toContain(user.id);
@@ -153,11 +153,23 @@ it("revokes access when a member is removed from a company", async () => {
 
   await rawPrisma.organizationMembership.deleteMany({ where: { userId: user.id } });
   expect(await callJwt(user.token)).toBeNull();
-  await expect(signIn(user.email)).rejects.toThrow("no company access");
+  await expect(signIn(user.email)).rejects.toMatchObject({ code: "no_access" });
 });
 
 it("keeps read-only access for someone who is no longer a platform administrator", async () => {
   const user = await createUser("ADMINISTRATOR");
   await admin().organization.setPlatformAdmin({ email: user.email, isPlatformAdmin: false });
   expect(await callJwt(user.token)).toMatchObject({ role: "BUSINESS_USER", organizationId: orgA });
+});
+
+it("gives the same reason for a wrong password as for an unknown email, then locks both", async () => {
+  const user = await createUser("ANALYST");
+  const unknown = `${randomUUID()}@session-access.test`;
+  for (const email of [user.email, unknown]) {
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await expect(signIn(email, "wrong")).rejects.toMatchObject({ code: "invalid_credentials" });
+    }
+    await expect(signIn(email, "wrong")).rejects.toMatchObject({ code: "locked" });
+    await expect(signIn(email)).rejects.toMatchObject({ code: "locked" });
+  }
 });
